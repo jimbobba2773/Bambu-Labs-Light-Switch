@@ -3,8 +3,10 @@ import SwiftUI
 enum Layout {
     static let width: CGFloat = 360
     /// Every page has the same height, so switching pages never resizes the popover.
-    static let height: CGFloat = 596
-    static let heroHeight: CGFloat = 338
+    static let height: CGFloat = 620
+    static var size: CGSize { CGSize(width: width, height: height) }
+    /// Largest height the printer is drawn at; taller would push it past the sides.
+    static let sceneHeight: CGFloat = 338
     static let margin: CGFloat = 14
     static let corner: CGFloat = 18
 }
@@ -79,5 +81,21 @@ struct ToolbarIcon: View {
             .foregroundStyle(active ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.primary))
             .frame(width: 32, height: 30)
             .contentShape(Rectangle())
+    }
+}
+
+/// Small capsule button for use inside a card.
+struct CardButtonStyle: ButtonStyle {
+    var fill: Color?
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+            .foregroundStyle(fill == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
+            .padding(.horizontal, 11).frame(height: 28)
+            .background(Capsule().fill(fill.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary.opacity(0.10))))
+            .contentShape(Capsule())
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
     }
 }

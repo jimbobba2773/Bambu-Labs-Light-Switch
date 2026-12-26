@@ -21,6 +21,8 @@ final class Printer: ObservableObject {
     @Published var layerCount: Int?
     @Published var filament = FilamentTracker()
     @Published var humidity = HumidityTracker()
+    @Published var speed = SpeedState()
+    @Published var control = JobControlState()
 
     enum CloudStep { case credentials, needsCode, needsTFA(String) }
 
@@ -54,6 +56,8 @@ final class Printer: ObservableObject {
     private var reconnectTask: Task<Void, Never>?
     private var reconnectAttempt = 0
     private var reportedLightNodes: [String] = []
+    private var speedTask: Task<Void, Never>?
+    private var controlTask: Task<Void, Never>?
     private var lastScheduled: Bool?
     private var pendingScheduled: Bool?
     private let hotKey = HotKey()
@@ -76,7 +80,7 @@ final class Printer: ObservableObject {
         mqtt.onMessage = { [weak self] _, data in
             Task { @MainActor in self?.handle(data) }
         }
-        hotKey.onPress = { [weak self] in Task { @MainActor in self?.toggleFromHotKey() } }
+        hotKey.onPress = { [weak self] in Task { @MainActor in _ = self?.toggleLight() } }
         applyPreferences()
         Task { [weak self] in
             while !Task.isCancelled {
@@ -173,8 +177,11 @@ final class Printer: ObservableObject {
         }
     }
 
-    private func toggleFromHotKey() {
-        if connected { setLight(!lightOn) }
+    /// For the keyboard shortcut and a right-click on the menu bar icon. False when there is no connection to do it over.
+    func toggleLight() -> Bool {
+        guard connected else { return false }
+        setLight(!lightOn)
+        return true
     }
 
     private func handleState(_ s: String) {
@@ -308,6 +315,61 @@ final class Printer: ObservableObject {
                          "loop_times": 0, "interval_time": 0]])
     }
 
+    /// Speed can be changed while a job is printing or paused.
+    var canChangeSpeed: Bool { connected && speed.shown != nil && (phase == .printing || phase == .paused) }
+
+    func setSpeed(_ s: PrintSpeed) {
+        guard canChangeSpeed, s != speed.shown else { return }
+        speed.request(s)
+        send(["print": ["sequence_id": "0", "command": "print_speed", "param": "\(s.rawValue)"]])
+        speedTask?.cancel()
+        speedTask = Task { [weak self] in
+            func wait(_ seconds: UInt64) async -> Bool {
+                try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+                return !Task.isCancelled
+            }
+            guard await wait(4) else { return }
+            if self?.speed.pending != nil {      // no word yet: ask for the current state before giving up
+                self?.requestFullStatus()
+                guard await wait(4) else { return }
+                self?.speed.giveUp()
+            }
+            guard await wait(8) else { return }
+            self?.speed.clearRefusal()
+        }
+    }
+
+    func canSend(_ c: JobCommand) -> Bool {
+        guard connected, control.pending == nil else { return false }
+        switch c {
+        case .pause: return phase == .printing
+        case .resume: return phase == .paused
+        case .stop: return phase.isActive
+        }
+    }
+
+    func control(_ c: JobCommand) {
+        guard canSend(c) else { return }
+        control.request(c)
+        send(["print": ["sequence_id": "0", "command": c.rawValue, "param": ""]])
+        controlTask?.cancel()
+        controlTask = Task { [weak self] in
+            func wait(_ seconds: UInt64) async -> Bool {
+                try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+                return !Task.isCancelled
+            }
+            // The printer finishes its current moves first, so this takes longer than a speed change.
+            guard await wait(15) else { return }
+            if self?.control.pending != nil {
+                self?.requestFullStatus()
+                guard await wait(10) else { return }
+                self?.control.giveUp()
+            }
+            guard await wait(8) else { return }
+            self?.control.clearRefusal()
+        }
+    }
+
     private func send(_ obj: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: obj) else { return }
         mqtt.publish(topic: "device/\(serial)/request", payload: data)
@@ -332,7 +394,7 @@ final class Printer: ObservableObject {
         if let v = num("bed_target_temper") { bedTarget = v }
         if let v = num("chamber_temper") { chamber = v }
         if let v = p["gcode_state"] as? String {
-            notifyIfPrintEnded(from: gcodeState, to: v)
+            if control.pending != .stop { notifyIfPrintEnded(from: gcodeState, to: v) }     // no "failed" alert for a print the user stopped here
             gcodeState = v
         }
         if let v = num("mc_percent") { progress = Int(v) }
@@ -347,6 +409,12 @@ final class Printer: ObservableObject {
         var h = humidity
         h.update(with: p)
         if h != humidity { humidity = h }
+        var s = speed
+        s.update(with: p)
+        if s != speed { speed = s }
+        var c = control
+        c.update(with: p, phase: phase)
+        if c != control { control = c }
         if let lights = p["lights_report"] as? [[String: Any]] {
             let nodes = lights.compactMap { $0["node"] as? String }
             if !nodes.isEmpty { reportedLightNodes = nodes }

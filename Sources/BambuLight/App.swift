@@ -2,25 +2,24 @@ import SwiftUI
 
 @main
 struct BambuLightApp: App {
-    @StateObject private var printer = Printer()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        MenuBarExtra {
-            ContentView().environmentObject(printer)
-        } label: {
-            MenuBarLabel(p: printer)
-        }
-        .menuBarExtraStyle(.window)
+        // The windows are made in AppKit. A scene is still required, and brings the Edit menu that makes ⌘V work.
+        Settings { EmptyView() }
+            .commands { CommandGroup(replacing: .appSettings) {} }
     }
 }
 
-/// Printer glyph showing the light state, plus the print percentage when that is turned on in settings.
-struct MenuBarLabel: View {
-    @ObservedObject var p: Printer
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var menuBar: MenuBarController?
 
-    var body: some View {
-        Image(nsImage: MenuBarIcon.image(!p.connected ? .disconnected : p.lightOn ? .on : .off))
-            .accessibilityLabel(!p.connected ? "Bambu Light, printer not connected" : "Bambu Light, light \(p.lightOn ? "on" : "off")")
-        if p.menuBarProgress, p.connected, p.phase.isActive, let v = p.progress { Text("\(v)%") }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let printer = Printer(), desktop = DesktopWindow(printer: printer)
+        menuBar = MenuBarController(printer: printer, desktop: desktop)
+        desktop.restore()
     }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }

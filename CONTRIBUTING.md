@@ -19,7 +19,7 @@ You need macOS 13 or later with Xcode (or its command line tools) installed. The
 git clone https://github.com/jimbobba2773/Bambu-Labs-Light-Switch.git
 cd Bambu-Labs-Light-Switch
 ./test.sh      # run the unit tests
-./build.sh     # build, sign and install to ~/Applications/BambuLight.app
+./build.sh     # build, sign and install to /Applications/BambuLight.app
 ```
 
 Build output goes to `~/Library/Caches/BambuLight/build`, not the project folder. `build.sh` signs with the first "Apple Development" certificate in your keychain, and falls back to an ad-hoc signature if you don't have one. See the [README](README.md) for more.

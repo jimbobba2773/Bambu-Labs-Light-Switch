@@ -8,6 +8,12 @@ struct WhatsNew {
     let items: [Item]
 
     static let releases: [WhatsNew] = [
+        WhatsNew(version: "2.1.0", items: [
+            Item(icon: "pin.fill", title: "Keep it on your desktop", detail: "Click the pin, or drag the window off the menu bar. Move it anywhere, and close it when you’re done."),
+            Item(icon: "cursorarrow.click.2", title: "Right-click for the light", detail: "Right-click the menu bar icon to turn the light on or off without opening anything."),
+            Item(icon: "playpause.fill", title: "Pause, continue or stop", detail: "Control the running print from its card. Stopping asks first."),
+            Item(icon: "speedometer", title: "Change the print speed", detail: "While a print is running, click the speed on its card to pick Silent, Standard, Sport or Ludicrous."),
+        ]),
         WhatsNew(version: "2.0.0", items: [
             Item(icon: "lightbulb.fill", title: "A proper light switch", detail: "The light is now the biggest control in the app. Click anywhere on it."),
             Item(icon: "cube.fill", title: "Watch your model grow", detail: "On your local network, the model you’re printing builds up layer by layer in 3D. Drag to turn the printer."),

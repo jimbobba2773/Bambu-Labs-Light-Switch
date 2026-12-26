@@ -32,6 +32,7 @@ struct ContentView: View {
             }
         }
         .frame(width: Layout.width, height: Layout.height)
+        .background(WindowDragArea())
         .clipped()
         .onAppear {
             guard page == nil else { return }

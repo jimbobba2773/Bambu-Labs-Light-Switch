@@ -4,6 +4,14 @@ All notable changes to Bambu Light are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-27
+
+### Added
+- Pause, continue or stop the print from the print card. Stopping asks for confirmation first.
+- Desktop window: click the pin, or drag the menu bar window by its top edge, to keep the app on the desktop. It can be moved and closed, stays above other windows (optional), and comes back where you left it after a restart. While it is open, clicking the menu bar icon brings it forward instead of opening a second window.
+- Right-click the menu bar icon to turn the light on or off.
+- Change the print speed (Silent, Standard, Sport or Ludicrous) from the print card while a job is printing or paused. If the printer doesn't accept the change, the app says so and shows the real speed.
+
 ## [2.0.0] - 2026-12-26
 
 A redesign of the whole app.
@@ -64,7 +72,8 @@ First release.
 - An expired cloud session sends you back to sign-in.
 - The light switch confirms its state with the printer and corrects itself if the printer doesn't respond.
 
-[Unreleased]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/releases/tag/v1.0.0

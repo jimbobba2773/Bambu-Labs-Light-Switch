@@ -5,6 +5,9 @@ struct SettingsView: View {
 
     @EnvironmentObject var p: Printer
     let open: (ContentView.Page) -> Void
+    @EnvironmentObject var desktop: DesktopWindow
+    @Environment(\.isDesktopWindow) private var isDesktopWindow
+    @AppStorage(DesktopWindow.onTopKey) private var onTop = true
     @State var tab: Tab = .printer
     @State private var launchAtLogin = LoginItem.isOn
     @State private var launchError: String?
@@ -19,7 +22,7 @@ struct SettingsView: View {
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(.borderedProminent).tint(.brand)
             }
-            .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 12)
+            .padding(.leading, isDesktopWindow ? 40 : 18).padding(.trailing, 18).padding(.top, 14).padding(.bottom, 12)
             Picker("Section", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden()
                 .padding(.horizontal, 18)
@@ -36,6 +39,7 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
         }
         .onChange(of: p.notifyPrints) { _ in p.applyPreferences() }
+        .onChange(of: onTop) { _ in desktop.applyLevel() }
         .onChange(of: p.lightHotkey) { _ in p.applyPreferences() }
     }
 
@@ -53,7 +57,7 @@ struct SettingsView: View {
     @ViewBuilder private var lightSections: some View {
         Section {
             Toggle("Keyboard shortcut", isOn: p.$lightHotkey)
-        } footer: { note("Press ⌃⌥L in any app to switch the light.") }
+        } footer: { note("Press ⌃⌥L in any app, or right-click the menu bar icon, to switch the light.") }
         Section {
             Toggle("Daily schedule", isOn: p.$scheduleEnabled.animation())
             if p.scheduleEnabled {
@@ -72,6 +76,10 @@ struct SettingsView: View {
             if let launchError { Text(launchError).font(.caption).foregroundStyle(.red) }
             Toggle("Notify when a print ends", isOn: p.$notifyPrints)
         }
+        Section {
+            Toggle("Show desktop window", isOn: Binding(get: { desktop.isOpen }, set: { $0 ? desktop.open() : desktop.close() }))
+            Toggle("Keep it above other windows", isOn: $onTop)
+        } footer: { note("You can also drag the menu bar window by its top edge to pull it off.") }
         Section {
             Toggle("Nozzle temperature", isOn: p.$showNozzle)
             Toggle("Bed temperature", isOn: p.$showBed)

@@ -7,6 +7,8 @@ struct HomeView: View {
     let active: Bool
     let open: (ContentView.Page) -> Void
     @State private var showCamera = false
+    @EnvironmentObject var desktop: DesktopWindow
+    @Environment(\.isDesktopWindow) private var isDesktopWindow
     @StateObject private var loader = PrintShapeLoader()
     @AppStorage("askedLaunchAtLogin") private var askedLaunchAtLogin = false
 
@@ -36,12 +38,15 @@ struct HomeView: View {
         }
         .task(id: p.printFileJob) { if p.connected { loader.load(p.printFileJob) } }     // keep the shape through a dropped connection
         // The popover closing resigns key; stop streaming video when nobody is looking.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in showCamera = false }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in if !isDesktopWindow { showCamera = false } }
         .onChange(of: active) { if !$0 { showCamera = false } }
     }
 
-    /// The printer takes the space when every reading is turned off.
-    private var heroHeight: CGFloat { Layout.heroHeight + (p.readings.isEmpty ? ReadingsRow.height + 10 : 0) }
+    /// Whatever the controls below don't need.
+    private var heroHeight: CGFloat {
+        let readings = p.readings.isEmpty ? 0 : ReadingsRow.height + 10
+        return Layout.height - Layout.margin - 78 - readings - (p.phase.isActive ? JobCard.activeHeight : JobCard.height)
+    }
 
     // MARK: Header
 
@@ -57,10 +62,13 @@ struct HomeView: View {
             .foregroundStyle(showCamera ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
             .shadow(color: showCamera ? .black.opacity(0.6) : .clear, radius: 3)
             .accessibilityElement(children: .combine)
+            .allowsHitTesting(false)
             Spacer()
             toolbar
         }
-        .padding(.leading, 18).padding(.trailing, 12).padding(.top, 13)
+        .padding(.leading, isDesktopWindow ? 40 : 18).padding(.trailing, 12).padding(.top, 13)      // clear of the close button
+        .padding(.bottom, 8)
+        .background(WindowDragArea())
     }
 
     private var toolbar: some View {
@@ -73,6 +81,9 @@ struct HomeView: View {
                 .help(showCamera ? "Hide camera" : "Show camera")
                 .accessibilityLabel(showCamera ? "Hide camera" : "Show camera")
             }
+            Button { desktop.toggle() } label: { ToolbarIcon(name: desktop.isOpen ? "pin.fill" : "pin", active: desktop.isOpen) }
+                .help(desktop.isOpen ? "Close the desktop window" : "Keep on the desktop")
+                .accessibilityLabel(desktop.isOpen ? "Close the desktop window" : "Keep on the desktop")
             Button { open(.settings) } label: { ToolbarIcon(name: "gearshape") }
                 .keyboardShortcut(",")
                 .help("Settings")
@@ -312,6 +323,8 @@ struct TemperatureTile: View {
 struct JobCard: View {
     @EnvironmentObject var p: Printer
     static let height: CGFloat = 84
+    static let activeHeight: CGFloat = 122
+    @State private var confirmingStop = false
 
     var body: some View {
         Group {
@@ -325,9 +338,10 @@ struct JobCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: Self.height - 24)
+        .frame(height: (p.phase.isActive ? Self.activeHeight : Self.height) - 24)
         .card()
         .opacity(p.connected ? 1 : 0.45)
+        .onChange(of: p.phase) { _ in confirmingStop = false }
     }
 
     private var progress: some View {
@@ -347,17 +361,60 @@ struct JobCard: View {
                     .frame(width: max(6, g.size.width * CGFloat(value) / 100))
             }
             .frame(height: 6)
+            .accessibilityHidden(true)
             HStack {
-                Text(layerText)
-                Spacer()
-                Text(timeText)
+                if let problem {
+                    Text(problem).foregroundStyle(.red).minimumScaleFactor(0.85)
+                } else {
+                    Text(layerText)
+                    Spacer()
+                    Text(timeText)
+                }
             }
             .font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            controls
         }
         .animation(.easeOut(duration: 0.5), value: value)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(p.phase.label) \(p.jobName)")
-        .accessibilityValue("\(value) percent, \(layerText), \(timeText)")
+    }
+
+    private var problem: String? {
+        p.control.refused?.refusal ?? (p.speed.refused ? "Speed not changed. The printer may need Developer Mode." : nil)
+    }
+
+    /// Pause or continue, stop, and speed. Stopping asks first, in place, because it can't be undone.
+    private var controls: some View {
+        HStack(spacing: 8) {
+            if confirmingStop {
+                Text("Stop for good?").font(.system(size: 12.5, weight: .semibold))
+                Spacer(minLength: 0)
+                Button("Keep going") { confirmingStop = false }.buttonStyle(CardButtonStyle())
+                Button("Stop print") { confirmingStop = false; p.control(.stop) }.buttonStyle(CardButtonStyle(fill: .red))
+            } else if let c = p.control.pending {
+                ProgressView().controlSize(.small)
+                Text(c.progress).font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            } else {
+                if p.phase == .paused {
+                    Button { p.control(.resume) } label: { Label("Continue", systemImage: "play.fill") }
+                        .buttonStyle(CardButtonStyle(fill: .brand)).disabled(!p.canSend(.resume))
+                } else {
+                    Button { p.control(.pause) } label: { Label("Pause", systemImage: "pause.fill") }
+                        .buttonStyle(CardButtonStyle()).disabled(!p.canSend(.pause))
+                }
+                Button { confirmingStop = true } label: { Label("Stop", systemImage: "stop.fill") }
+                    .buttonStyle(CardButtonStyle()).disabled(!p.canSend(.stop))
+                Spacer(minLength: 0)
+                if p.canChangeSpeed { SpeedMenu() }
+            }
+        }
+        .frame(height: 28)
+        .task(id: confirmingStop) {
+            guard confirmingStop else { return }
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            if !Task.isCancelled { confirmingStop = false }
+        }
     }
 
     private var layerText: String {
@@ -382,6 +439,36 @@ struct JobCard: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Current speed mode; click to change it.
+struct SpeedMenu: View {
+    @EnvironmentObject var p: Printer
+
+    var body: some View {
+        let shown = p.speed.shown ?? .standard
+        Menu {
+            Picker("Print speed", selection: Binding(get: { shown }, set: { p.setSpeed($0) })) {
+                ForEach(PrintSpeed.allCases) { Text("\($0.name) (\($0.percent)%)").tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "speedometer").font(.system(size: 11))
+                Text(shown.name).font(.system(size: 12.5, weight: .medium))
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).opacity(0.6)
+            }
+            .padding(.horizontal, 11).frame(height: 28)
+            .background(Capsule().fill(.primary.opacity(0.10)))
+            .opacity(p.speed.pending == nil ? 1 : 0.55)      // waiting for the printer
+            .contentShape(Capsule())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .fixedSize()
+        .help("Print speed")
+        .accessibilityLabel("Print speed")
+        .accessibilityValue(shown.name)
     }
 }
 

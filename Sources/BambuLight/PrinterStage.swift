@@ -55,6 +55,7 @@ struct SceneContainer: NSViewRepresentable {
         v.pointOfView = context.coordinator.rig.camera
         v.backgroundColor = .clear
         v.antialiasingMode = .multisampling4X
+        v.preferredFramesPerSecond = 30       // the desktop window can stay open for hours
         v.setAccessibilityElement(false)
         context.coordinator.rig.replays = replays
         context.coordinator.rig.update(state, animated: false)
@@ -92,7 +93,7 @@ struct PrinterStage: View {
             } else {
                 SceneContainer(model: p.model, state: rigState, shape: hasPart ? loader.shape : nil, active: active, turn: drag, dragging: dragging, replays: !reduceMotion)
                     .id(p.model)     // rebuild the scene when the model changes
-                    .frame(maxHeight: Layout.heroHeight)     // taller would push the printer past the sides
+                    .frame(maxHeight: Layout.sceneHeight)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 4)
                         .updating($dragging) { _, s, _ in s = true }

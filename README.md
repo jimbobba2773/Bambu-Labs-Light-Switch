@@ -8,7 +8,10 @@ A small macOS menu bar app for turning your Bambu Lab printer's light on and off
 - The model you're printing, growing layer by layer in 3D (LAN mode)
 - Nozzle, bed and chamber temperatures and AMS humidity (A–E), each of which can be hidden
 - Layer, time left and finish time
+- Pause, continue or stop the print, and change its speed: Silent, Standard, Sport or Ludicrous (recent firmware may need **Developer Mode** turned on for LAN control)
 - Optional print percentage in the menu bar
+- Right-click the menu bar icon to switch the light
+- Optional desktop window that you can move, keep on top and close
 - 3D or simple flat view of the printer
 - Notification when a print finishes or fails
 - Optional daily on/off schedule for the light
@@ -43,7 +46,7 @@ The model is detected from the serial number (P1S, P1P, X1 Carbon, X1, X1E, A1, 
 ## Building
 
 ```sh
-./build.sh      # build, sign, install to ~/Applications/BambuLight.app
+./build.sh      # build, sign, install to /Applications/BambuLight.app
 ./test.sh       # run the unit tests
 ```
 
@@ -69,6 +72,8 @@ The app is signed with a development certificate, not notarized by Apple, so mac
 | --- | --- |
 | `App.swift`, `MenuBarIcon.swift` | Menu bar entry point and its icon |
 | `ContentView.swift`, `HomeView.swift`, `SettingsView.swift`, `WhatsNew.swift` | The popover and its pages |
+| `MenuBarController.swift` | The menu bar icon, its clicks and the popover |
+| `DesktopWindow.swift` | The movable desktop window |
 | `Theme.swift` | Sizes, colours, glass and button styles |
 | `Printer.swift` | State, connection management, Keychain and certificate pinning |
 | `MQTT.swift`, `MQTTCodec.swift` | MQTT 3.1.1 client over TLS, and the testable packet codec |
@@ -79,7 +84,7 @@ The app is signed with a development certificate, not notarized by Apple, so mac
 | `Camera.swift`, `TLSSupport.swift` | Live camera stream, and TLS pinning shared with MQTT |
 | `PrinterStage.swift`, `PrinterRig.swift`, `PrinterView.swift` | 3D and flat printer views |
 | `PrintFile.swift`, `PrintModel.swift`, `PrintShape.swift`, `PrintShapeLoader.swift` | Downloads the running print, reads its outlines and builds the 3D shape |
-| `Job.swift`, `Humidity.swift` | Print state, filament colour and AMS humidity |
+| `Job.swift`, `Humidity.swift`, `Speed.swift`, `JobControl.swift` | Print state, filament colour, AMS humidity, print speed, and pause, continue and stop |
 
 ## Privacy and security
 

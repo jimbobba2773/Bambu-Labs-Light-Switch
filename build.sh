@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Builds BambuLight.app (menu bar app, no Dock icon).
-# The bundle is assembled and signed on the local disk, then installed to ~/Applications:
+# The bundle is assembled and signed on the local disk, then installed to /Applications:
 # codesign rejects the metadata that network volumes (SMB) attach to files.
 set -e
 cd "$(dirname "$0")"
@@ -14,7 +14,7 @@ for a in ${=ARCHS}; do ARCH_FLAGS+=(--arch $a); done
 swift build -c release --scratch-path "$SCRATCH" $ARCH_FLAGS
 BIN=$(swift build -c release --scratch-path "$SCRATCH" $ARCH_FLAGS --show-bin-path)
 
-DEST=~/Applications/BambuLight.app
+DEST=/Applications/BambuLight.app
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 APP=$STAGE/BambuLight.app
@@ -50,7 +50,6 @@ if [[ -n "$SIGN_ID" ]]; then echo "Signing with: $SIGN_ID"; else echo "No signin
 codesign --force --sign "${SIGN_ID:--}" $APP
 
 pkill -x BambuLight 2>/dev/null || true
-mkdir -p ~/Applications
 rm -rf $DEST
 ditto --norsrc --noextattr --noqtn $APP $DEST
 codesign -v $DEST
