@@ -37,7 +37,7 @@ enum PrinterModel: String, CaseIterable, Identifiable {
 
     var hasChamberSensor: Bool {
         switch self {
-        case .p1p, .a1, .a1mini: false
+        case .p1s, .p1p, .a1, .a1mini: false
         default: true
         }
     }

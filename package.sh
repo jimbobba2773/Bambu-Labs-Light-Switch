@@ -2,7 +2,8 @@
 # Builds a universal (Apple silicon + Intel) BambuLight.app and zips it to dist/ for sharing.
 set -e
 cd "$(dirname "$0")"
-VERSION=${VERSION:-1.0.0}
+# Marketing version: the newest one in the changelog, unless overridden with VERSION=x.y.z ./build.sh
+VERSION=${VERSION:-$(sed -nE "s/^## \\[([0-9.]+)\\].*/\\1/p" CHANGELOG.md | head -1)}
 export VERSION
 ARCHS="arm64 x86_64" ./build.sh
 mkdir -p dist

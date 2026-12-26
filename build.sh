@@ -4,7 +4,8 @@
 # codesign rejects the metadata that network volumes (SMB) attach to files.
 set -e
 cd "$(dirname "$0")"
-VERSION=${VERSION:-1.0.0}      # marketing version; override with VERSION=1.1.0 ./build.sh
+# Marketing version: the newest one in the changelog, unless overridden with VERSION=x.y.z ./build.sh
+VERSION=${VERSION:-$(sed -nE "s/^## \\[([0-9.]+)\\].*/\\1/p" CHANGELOG.md | head -1)}
 BUILD=$(date +%y%m%d%H%M)       # build number, increases with every build
 # Build products live on the local disk: the project folder is on a network share where SwiftPM's caches break.
 SCRATCH=${BAMBULIGHT_BUILD_DIR:-$HOME/Library/Caches/BambuLight/build}

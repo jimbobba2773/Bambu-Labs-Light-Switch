@@ -48,7 +48,8 @@ final class PrinterModelTests: XCTestCase {
         XCTAssertEqual(PrinterModel.p1s.lightNode, "chamber_light")
         XCTAssertEqual(PrinterModel.a1.lightNode, "work_light")
         XCTAssertEqual(PrinterModel.a1mini.lightNode, "work_light")
-        XCTAssertTrue(PrinterModel.p1s.hasChamberSensor)
+        XCTAssertFalse(PrinterModel.p1s.hasChamberSensor)
+        XCTAssertTrue(PrinterModel.x1c.hasChamberSensor)
         XCTAssertFalse(PrinterModel.p1p.hasChamberSensor)
         XCTAssertFalse(PrinterModel.a1.hasChamberSensor)
     }

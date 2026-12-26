@@ -15,6 +15,12 @@ final class Printer: ObservableObject {
     @Published var gcodeState = ""
     @Published var progress: Int?
     @Published var remainingMinutes: Int?
+    @Published var jobName = ""
+    @Published var jobFile = ""
+    @Published var layer: Int?
+    @Published var layerCount: Int?
+    @Published var filament = FilamentTracker()
+    @Published var humidity = HumidityTracker()
 
     enum CloudStep { case credentials, needsCode, needsTFA(String) }
 
@@ -26,12 +32,18 @@ final class Printer: ObservableObject {
     @AppStorage("cloudRegion") var cloudRegion = CloudRegion.global.rawValue
     @AppStorage("notifyPrints") var notifyPrints = true
     @AppStorage("lightHotkey") var lightHotkey = true
+    @AppStorage("menuBarProgress") var menuBarProgress = false
+    @AppStorage("loadModel") var loadModel = true
+    @AppStorage("showNozzle") var showNozzle = true
+    @AppStorage("showBed") var showBed = true
+    @AppStorage("showChamber") var showChamber = true      // only on models with a sensor
+    @AppStorage("showHumidity") var showHumidity = true    // only when an AMS reports it
     @AppStorage("scheduleEnabled") var scheduleEnabled = false
     @AppStorage("scheduleOn") var scheduleOn = 18 * 60       // minutes since midnight
     @AppStorage("scheduleOff") var scheduleOff = 23 * 60
     @AppStorage("modelChoice") var modelChoice = "auto"   // "auto" = detect from the serial number
-    @Published var accessCode: String = Keychain.read("accessCode") ?? ""
-    @Published var cloudToken: String = Keychain.read("cloudToken") ?? ""
+    @Published var accessCode: String = ""
+    @Published var cloudToken: String = ""
     @Published var cloudStep: CloudStep = .credentials
     @Published var cloudBusy = false
     @Published var cloudError: String?
@@ -46,7 +58,11 @@ final class Printer: ObservableObject {
     private var pendingScheduled: Bool?
     private let hotKey = HotKey()
 
-    init() {
+    /// `live: false` creates an inert printer (no Keychain, network, shortcut or notifications) for previews and tests.
+    init(live: Bool = true) {
+        guard live else { return }
+        accessCode = Keychain.read("accessCode") ?? ""
+        cloudToken = Keychain.read("cloudToken") ?? ""
         mqtt.onState = { [weak self] s in
             Task { @MainActor in self?.handleState(s) }
         }
@@ -77,6 +93,35 @@ final class Printer: ObservableObject {
     var lightNode: String { PrinterModel.chooseLightNode(model: model, reported: reportedLightNodes) }
 
     private var api: CloudAPI { CloudAPI(region: CloudRegion(rawValue: cloudRegion) ?? .global) }
+
+    var phase: JobPhase { JobPhase(gcodeState: gcodeState) }
+
+    enum Reading { case nozzle, bed, chamber, humidity }
+
+    /// Readings to show on the main page: those turned on that this printer actually has.
+    var readings: [Reading] {
+        var r: [Reading] = []
+        if showNozzle { r.append(.nozzle) }
+        if showBed { r.append(.bed) }
+        if showChamber && model.hasChamberSensor { r.append(.chamber) }
+        if showHumidity && humidity.wettest != nil { r.append(.humidity) }
+        return r
+    }
+
+    /// How much of the part stands on the plate (0–1): layers when reported, otherwise the time-based percentage.
+    var builtFraction: Double {
+        if let l = layer, let n = layerCount, n > 0 { return min(max(Double(l) / Double(n), 0), 1) }
+        return min(max(Double(progress ?? 0) / 100, 0), 1)
+    }
+
+    /// The file to read the current print's shape from. Needs the printer's address and access code, so LAN mode only.
+    var printFileJob: PrintFile.Job? {
+        guard loadModel, mode == "lan", connected, phase == .printing || phase == .paused || phase == .finished, !jobName.isEmpty || !jobFile.isEmpty else { return nil }
+        return .init(host: host.trimmingCharacters(in: .whitespaces), serial: serial, accessCode: accessCode, name: jobName, file: jobFile)
+    }
+
+    /// The name given to the printer in Bambu Cloud when known, otherwise its model.
+    var displayName: String { (mode == "cloud" ? devices.first { $0.id == serial }?.name : nil) ?? model.name }
 
     enum Health { case ok, busy, offline, error, idle }
 
@@ -292,6 +337,16 @@ final class Printer: ObservableObject {
         }
         if let v = num("mc_percent") { progress = Int(v) }
         if let v = num("mc_remaining_time") { remainingMinutes = Int(v) }
+        if let v = p["subtask_name"] as? String { jobName = v }
+        if let v = p["gcode_file"] as? String { jobFile = v }
+        if let v = num("layer_num") { layer = Int(v) }
+        if let v = num("total_layer_num") { layerCount = Int(v) }
+        var f = filament
+        f.update(with: p)
+        if f != filament { filament = f }
+        var h = humidity
+        h.update(with: p)
+        if h != humidity { humidity = h }
         if let lights = p["lights_report"] as? [[String: Any]] {
             let nodes = lights.compactMap { $0["node"] as? String }
             if !nodes.isEmpty { reportedLightNodes = nodes }
@@ -342,5 +397,6 @@ enum CertPins {
         UserDefaults.standard.set(fingerprint, forKey: key(serial))
         return true
     }
+    static func isPinned(_ serial: String) -> Bool { UserDefaults.standard.string(forKey: key(serial)) != nil }
     static func forget(_ serial: String) { UserDefaults.standard.removeObject(forKey: key(serial)) }
 }

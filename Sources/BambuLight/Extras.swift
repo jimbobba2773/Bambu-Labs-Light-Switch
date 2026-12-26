@@ -1,6 +1,11 @@
 import Foundation
 import Carbon.HIToolbox
 import UserNotifications
+import os
+
+enum Log {
+    static let app = Logger(subsystem: "local.bambulight", category: "app")
+}
 
 /// System-wide shortcut (Control-Option-L). Carbon hot keys need no Accessibility permission.
 final class HotKey {
