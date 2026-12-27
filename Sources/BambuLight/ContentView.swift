@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The popover: one fixed-size window whose pages slide over each other.
+/// The app's pages, which slide over each other. The popover has a fixed size; the desktop window can be resized.
 struct ContentView: View {
     enum Page { case home, settings, setup, whatsNew }
 
     @EnvironmentObject var p: Printer
+    @Environment(\.isDesktopWindow) private var isDesktopWindow
     @State private var page: Page?
     @AppStorage("lastSeenVersion") private var lastSeenVersion = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -26,12 +27,13 @@ struct ContentView: View {
             }
             switch current {
             case .home: EmptyView()
-            case .settings: SettingsView(open: go).transition(slide)
-            case .setup: SetupView(done: { go(.home) }).transition(slide)
-            case .whatsNew: WhatsNewView(done: { go(p.isConfigured ? .home : .setup) }).transition(slide)
+            case .settings: SettingsView(open: go).frame(maxWidth: Layout.controlsWidth).transition(slide)
+            case .setup: SetupView(done: { go(.home) }).frame(maxWidth: Layout.controlsWidth).transition(slide)
+            case .whatsNew: WhatsNewView(done: { go(p.isConfigured ? .home : .setup) }).frame(maxWidth: Layout.controlsWidth).transition(slide)
             }
         }
-        .frame(width: Layout.width, height: Layout.height)
+        .frame(width: isDesktopWindow ? nil : Layout.width, height: isDesktopWindow ? nil : Layout.height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(WindowDragArea())
         .clipped()
         .onAppear {

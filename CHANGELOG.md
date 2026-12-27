@@ -4,6 +4,20 @@ All notable changes to Bambu Light are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-27
+
+### Added
+- The desktop window can be resized by dragging its edges or corners. The printer or camera grows with it, and the size is remembered.
+- Minimise the details in the desktop window to one line at the bottom with the light, progress, time left, temperatures and AMS humidity.
+
+## [2.3.0] - 2026-12-27
+
+### Added
+- The model being printed also shows in 3D when signed in to Bambu Cloud, as long as the Mac is on the same network as the printer. It used to be an example shape.
+
+### Fixed
+- Printers with many files on their storage took too long to answer, so the model never loaded. The app now asks for the file by name first, waits longer, and tries again when the printer is busy.
+
 ## [2.2.0] - 2026-12-27
 
 ### Added
@@ -81,7 +95,9 @@ First release.
 - An expired cloud session sends you back to sign-in.
 - The light switch confirms its state with the printer and corrects itself if the printer doesn't respond.
 
-[Unreleased]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.3.0...v2.4.0
+[2.3.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v1.1.0...v2.0.0

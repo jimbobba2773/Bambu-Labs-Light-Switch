@@ -86,14 +86,23 @@ struct PrinterStage: View {
     @GestureState private var dragging = false
 
     var body: some View {
+        GeometryReader { g in stage(height: Layout.sceneHeight(in: g.size)) }
+            .saturation(p.connected ? 1 : 0.25)
+            .opacity(p.connected ? 1 : 0.75)
+            .animation(.easeInOut(duration: 0.4), value: p.connected)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(p.model.name), light \(lit ? "on" : "off")")
+    }
+
+    private func stage(height: CGFloat) -> some View {
         ZStack {
-            StageBackdrop(lit: lit, flat: flatView)
+            StageBackdrop(lit: lit, flat: flatView, scale: height / Layout.sceneHeight)
             if flatView {
                 PrinterFlatView().padding(.top, 52).padding(.bottom, 26)
             } else {
                 SceneContainer(model: p.model, state: rigState, shape: hasPart ? loader.shape : nil, active: active, turn: drag, dragging: dragging, replays: !reduceMotion)
                     .id(p.model)     // rebuild the scene when the model changes
-                    .frame(maxHeight: Layout.sceneHeight)
+                    .frame(maxHeight: height)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 4)
                         .updating($dragging) { _, s, _ in s = true }
@@ -101,11 +110,7 @@ struct PrinterStage: View {
                     .onChange(of: dragging) { if !$0 { drag = 0 } }     // also covers a cancelled drag
             }
         }
-        .saturation(p.connected ? 1 : 0.25)
-        .opacity(p.connected ? 1 : 0.75)
-        .animation(.easeInOut(duration: 0.4), value: p.connected)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(p.model.name), light \(lit ? "on" : "off")")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var hasPart: Bool { p.phase.isActive || p.phase == .finished }
@@ -130,6 +135,7 @@ struct PrinterStage: View {
 struct StageBackdrop: View {
     let lit: Bool
     var flat = false
+    var scale: CGFloat = 1
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -139,13 +145,16 @@ struct StageBackdrop: View {
                                         : [Color(red: 0.80, green: 0.83, blue: 0.88), Color(red: 0.93, green: 0.94, blue: 0.96)],
                            startPoint: .top, endPoint: .bottom)
             RadialGradient(colors: [Color.lamp.opacity(dark ? 0.42 : 0.75), Color.lamp.opacity(dark ? 0.12 : 0.25), .clear],
-                           center: UnitPoint(x: 0.46, y: 0.55), startRadius: 10, endRadius: 230)
+                           center: UnitPoint(x: 0.46, y: 0.55), startRadius: 10, endRadius: 230 * scale)
                 .opacity(lit ? 1 : 0)
             if !flat {
-            // Light falling on the floor in front of the door
-            Ellipse()
-                .fill(RadialGradient(colors: [Color(red: 1, green: 0.88, blue: 0.66).opacity(dark ? 0.55 : 0.9), .clear], center: .center, startRadius: 0, endRadius: 130))
-                .scaleEffect(y: 0.32).frame(width: 300, height: 260).offset(x: -34, y: 118)
+                // Light falling on the floor in front of the door. An overlay, so its size never pushes the stage around.
+                Color.clear.overlay {
+                    Ellipse()
+                        .fill(RadialGradient(colors: [Color(red: 1, green: 0.88, blue: 0.66).opacity(dark ? 0.55 : 0.9), .clear], center: .center, startRadius: 0, endRadius: 130))
+                        .scaleEffect(y: 0.32).frame(width: 300, height: 260).offset(x: -34, y: 118)
+                        .scaleEffect(scale)
+                }
                 .opacity(lit ? 1 : 0)
             }
         }

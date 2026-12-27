@@ -8,6 +8,13 @@ struct WhatsNew {
     let items: [Item]
 
     static let releases: [WhatsNew] = [
+        WhatsNew(version: "2.4.0", items: [
+            Item(icon: "arrow.up.left.and.arrow.down.right", title: "Make it bigger", detail: "Pin the window to your desktop, then drag any edge or corner. The printer or camera grows to fill it."),
+            Item(icon: "rectangle.bottomthird.inset.filled", title: "Minimise the details", detail: "In the desktop window, shrink everything under the picture to one line with the light, progress, time left and temperatures."),
+        ]),
+        WhatsNew(version: "2.3.0", items: [
+            Item(icon: "cube.fill", title: "Your own model with Bambu Cloud", detail: "The 3D view now shows what you’re really printing when you’re signed in to Bambu Cloud, as long as your Mac is on the same network as the printer."),
+        ]),
         WhatsNew(version: "2.2.0", items: [
             Item(icon: "video.fill", title: "Camera as your main picture", detail: "Click the camera button, or pick Live camera in Settings, to see the real printer instead of the 3D one. It stays that way until you switch back."),
             Item(icon: "arrow.clockwise", title: "A steadier picture", detail: "The camera reconnects by itself, and says so when the picture isn’t live."),
@@ -38,8 +45,16 @@ struct WhatsNewView: View {
     let done: () -> Void
 
     var body: some View {
+        // Scrolls when the desktop window is small.
+        ViewThatFits(in: .vertical) {
+            page
+            ScrollView { page }
+        }
+    }
+
+    private var page: some View {
         let release = WhatsNew.entry(for: WhatsNew.currentVersion) ?? WhatsNew.releases[0]
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("What’s New").font(.system(size: 26, weight: .bold))
                 Text("Bambu Light \(release.version)").font(.system(size: 13)).foregroundStyle(.secondary)
@@ -58,7 +73,7 @@ struct WhatsNewView: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            Spacer()
+            Spacer(minLength: 24)
             PrimaryButton(title: "Continue", action: done).keyboardShortcut(.defaultAction)
         }
         .padding(.horizontal, 26).padding(.bottom, 22)

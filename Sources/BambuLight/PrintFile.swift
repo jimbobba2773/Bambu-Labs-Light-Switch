@@ -6,7 +6,22 @@ import Security
 
 enum PrintFileError: LocalizedError {
     case message(String)
-    var errorDescription: String? { if case .message(let m) = self { return m }; return nil }
+    case notOnPrinter, unreadable
+
+    var errorDescription: String? {
+        switch self {
+        case .message(let m): m
+        case .notOnPrinter: "The print file isn’t on the printer’s storage."
+        case .unreadable: "The print file couldn’t be read."
+        }
+    }
+}
+
+/// curl's exit code, for example 28 when it took too long.
+struct CurlError: LocalizedError {
+    let code: Int32
+    var isMissingFile: Bool { [9, 19, 78].contains(code) }      // folder or file refused by the server
+    var errorDescription: String? { "The print file couldn’t be downloaded (curl \(code))." }
 }
 
 /// Reads one entry out of a zip archive (a .3mf file is a zip).
@@ -90,26 +105,59 @@ enum PrintFile {
     static func load(_ job: Job, port: UInt16 = PrintFile.port) async throws -> PrintModel {
         let key = try await pinnedKey(host: job.host, port: port, serial: job.serial)
         let base = "ftps://\(job.host.contains(":") ? "[\(job.host)]" : job.host):\(port)"
-        var found: String?
-        var reached = false
-        for folder in ["/cache/", "/", "/model/"] {
-            guard let listing = try? await curl(["url": base + folder, "list-only": nil, "max-time": "20"], job, key) else { continue }
-            reached = true
-            let names = String(decoding: listing, as: UTF8.self).split(whereSeparator: \.isNewline).map { String($0) }
-            if let n = bestMatch(names, name: job.name, file: job.file) { found = folder + n; break }
-        }
-        guard reached else { throw PrintFileError.message("The printer’s storage couldn’t be read.") }
-        guard let found else { throw PrintFileError.message("The print file isn’t on the printer’s storage.") }
-
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("BambuLight-\(UUID().uuidString).3mf")
         defer { try? FileManager.default.removeItem(at: temp) }
-        let path = found.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? found
-        _ = try await curl(["url": base + path, "output": temp.path, "max-time": "600", "max-filesize": "\(maxBytes)"], job, key)
+        /// False when the printer has no such file.
+        func download(_ file: String) async throws -> Bool {
+            let path = file.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? file
+            do {
+                // Slow is fine while printing; a minute without any data is not.
+                _ = try await curl(["url": base + path, "output": temp.path, "max-time": "1800", "speed-limit": "1", "speed-time": "60", "max-filesize": "\(maxBytes)"], job, key)
+                return true
+            } catch let e as CurlError where e.isMissingFile { return false }
+        }
+
+        // A P1 can take a minute to list a full folder, so ask for the usual names first.
+        var got = false
+        for file in likelyFiles(name: job.name, file: job.file) where !got {
+            try Task.checkCancellation()
+            got = try await download(file)
+        }
+        if !got {
+            var found: String?
+            var reached = false
+            for folder in ["/cache/", "/", "/model/"] {
+                let listing: Data
+                do { listing = try await curl(["url": base + folder, "list-only": nil, "max-time": "180"], job, key) }
+                catch {
+                    try Task.checkCancellation()
+                    Log.app.info("Listing \(folder, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                    continue
+                }
+                reached = true
+                let names = String(decoding: listing, as: UTF8.self).split(whereSeparator: \.isNewline).map { String($0) }
+                if let n = bestMatch(names, name: job.name, file: job.file) { found = folder + n; break }
+            }
+            guard reached else { throw PrintFileError.message("The printer’s storage couldn’t be read.") }
+            guard let found, try await download(found) else { throw PrintFileError.notOnPrinter }
+        }
         try Task.checkCancellation()
         guard let data = try? Data(contentsOf: temp, options: .mappedIfSafe), let model = outlines(in: data, plate: plate(in: job.file)) else {
-            throw PrintFileError.message("The print file couldn’t be read.")
+            throw PrintFileError.unreadable
         }
         return model
+    }
+
+    /// Where Bambu Studio and the cloud usually put the file, going by what the printer reports.
+    static func likelyFiles(name: String, file: String) -> [String] {
+        var names: [String] = []
+        let reported = (file as NSString).lastPathComponent
+        if reported.lowercased().hasSuffix(".3mf") { names.append(reported) }
+        if !name.isEmpty, !name.contains("/") {
+            names += name.lowercased().hasSuffix(".3mf") ? [name] : [name + ".gcode.3mf", name + ".3mf"]
+        }
+        var seen = Set<String>()
+        return ["/cache/", "/"].flatMap { folder in names.map { folder + $0 } }.filter { seen.insert($0).inserted }
     }
 
     /// Plate number from paths like "/data/Metadata/plate_2.gcode".
@@ -217,7 +265,7 @@ enum PrintFile {
 
         let p = Process(), input = Pipe(), output = Pipe()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
-        p.arguments = ["-q", "--connect-timeout", "10", "-K", "-"]
+        p.arguments = ["-q", "--connect-timeout", "30", "-K", "-"]
         p.standardInput = input; p.standardOutput = output; p.standardError = FileHandle.nullDevice
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (done: CheckedContinuation<Data, Error>) in
@@ -229,7 +277,7 @@ enum PrintFile {
                         let data = output.fileHandleForReading.readDataToEndOfFile()
                         p.waitUntilExit()
                         if p.terminationStatus == 0 { done.resume(returning: data) }
-                        else { done.resume(throwing: PrintFileError.message("Couldn’t download the print file (curl \(p.terminationStatus)).")) }
+                        else { done.resume(throwing: CurlError(code: p.terminationStatus)) }
                     } catch { done.resume(throwing: error) }
                 }
             }

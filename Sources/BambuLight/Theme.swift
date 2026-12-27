@@ -2,11 +2,17 @@ import SwiftUI
 
 enum Layout {
     static let width: CGFloat = 360
-    /// Every page has the same height, so switching pages never resizes the popover.
+    /// Every page has the same height, so switching pages never resizes the popover. The desktop window starts at this
+    /// size and can grow.
     static let height: CGFloat = 620
     static var size: CGSize { CGSize(width: width, height: height) }
-    /// Largest height the printer is drawn at; taller would push it past the sides.
+    /// Smallest desktop window with the details minimised.
+    static let compactMinimum = CGSize(width: 320, height: 340)
+    /// Largest height the printer is drawn at in the standard width; taller would push it past the sides.
     static let sceneHeight: CGFloat = 338
+    static func sceneHeight(in size: CGSize) -> CGFloat { min(size.height, size.width * sceneHeight / width) }
+    /// The controls stop growing here, so they stay readable in a wide window.
+    static let controlsWidth: CGFloat = 560
     static let margin: CGFloat = 14
     static let corner: CGFloat = 18
 }

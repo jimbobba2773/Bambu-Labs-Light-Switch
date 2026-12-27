@@ -92,7 +92,8 @@ final class CameraClient {
     }
 }
 
-struct CameraTarget {
+/// Where to reach the printer on the local network, for the camera and its storage.
+struct LocalTarget {
     let host: String, accessCode: String, serial: String
 }
 
@@ -130,7 +131,7 @@ final class CameraViewModel: ObservableObject {
     private var watching = false
 
     /// Runs until the surrounding task is cancelled.
-    func watch(patience: TimeInterval = 15, _ locate: () async throws -> CameraTarget) async {
+    func watch(patience: TimeInterval = 15, _ locate: () async throws -> LocalTarget) async {
         watching = true
         status = .connecting
         defer { watching = false; client.stop() }

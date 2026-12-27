@@ -58,6 +58,7 @@ final class Printer: ObservableObject {
     private var reportedLightNodes: [String] = []
     private var speedTask: Task<Void, Never>?
     private var controlTask: Task<Void, Never>?
+    private var search: (serial: String, task: Task<String?, Never>)?
     private var lastScheduled: Bool?
     private var pendingScheduled: Bool?
     private let hotKey = HotKey()
@@ -118,10 +119,11 @@ final class Printer: ObservableObject {
         return min(max(Double(progress ?? 0) / 100, 0), 1)
     }
 
-    /// The file to read the current print's shape from. Needs the printer's address and access code, so LAN mode only.
+    /// The file to read the current print's shape from. In cloud mode the address and access code are filled in by `localTarget`.
     var printFileJob: PrintFile.Job? {
-        guard loadModel, mode == "lan", connected, phase == .printing || phase == .paused || phase == .finished, !jobName.isEmpty || !jobFile.isEmpty else { return nil }
-        return .init(host: host.trimmingCharacters(in: .whitespaces), serial: serial, accessCode: accessCode, name: jobName, file: jobFile)
+        guard loadModel, connected, phase == .printing || phase == .paused || phase == .finished, !jobName.isEmpty || !jobFile.isEmpty else { return nil }
+        let lan = mode == "lan"
+        return .init(host: lan ? host.trimmingCharacters(in: .whitespaces) : "", serial: serial, accessCode: lan ? accessCode : "", name: jobName, file: jobFile)
     }
 
     /// The name given to the printer in Bambu Cloud when known, otherwise its model.
@@ -140,21 +142,31 @@ final class Printer: ObservableObject {
 
     var hasCamera: Bool { model.supportsCamera }
 
-    /// The live picture always comes straight from the printer over the local network. When signed in to Bambu Cloud,
+    /// The camera and the print file always come straight from the printer over the local network. When signed in to Bambu Cloud,
     /// the account supplies the access code and the printer is looked up on the network.
-    func cameraTarget() async throws -> CameraTarget {
+    func localTarget() async throws -> LocalTarget {
         let id = serial
-        if mode == "lan" { return CameraTarget(host: host.trimmingCharacters(in: .whitespaces), accessCode: accessCode, serial: id) }
+        if mode == "lan" { return LocalTarget(host: host.trimmingCharacters(in: .whitespaces), accessCode: accessCode, serial: id) }
         if devices.first(where: { $0.id == id })?.accessCode == nil {
             devices = try await api.devices(token: cloudToken)
         }
         guard let code = devices.first(where: { $0.id == id })?.accessCode else {
-            throw CloudError.message("Bambu Cloud didn’t provide the printer’s access code. Connect over the local network in Settings to use the camera.")
+            throw CloudError.message("Bambu Cloud didn’t provide the printer’s access code. Connect over the local network in Settings instead.")
         }
-        guard let ip = await PrinterDiscovery.locate(serial: id) else {
-            throw CloudError.message("Can’t find the printer on this network. The camera works only when your Mac is on the same network as the printer.")
+        guard let ip = await locate(id) else {
+            throw CloudError.message("Can’t find the printer on this network. Your Mac has to be on the same network as the printer.")
         }
-        return CameraTarget(host: ip, accessCode: code, serial: id)
+        return LocalTarget(host: ip, accessCode: code, serial: id)
+    }
+
+    /// The camera and the print file often ask at the same moment, so they share one search.
+    private func locate(_ id: String) async -> String? {
+        if let s = search, s.serial == id { return await s.task.value }
+        let task = Task { await PrinterDiscovery.locate(serial: id) }
+        search = (id, task)
+        let ip = await task.value
+        if search?.task == task { search = nil }
+        return ip
     }
 
     var isConfigured: Bool {

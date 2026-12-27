@@ -5,13 +5,13 @@
 A small macOS menu bar app for turning your Bambu Lab printer's light on and off, with live temperatures and print progress.
 
 - One-click chamber light switch (or **⌃⌥L** from anywhere)
-- The model you're printing, growing layer by layer in 3D (LAN mode)
+- The model you're printing, growing layer by layer in 3D (on the same network as the printer)
 - Nozzle, bed and chamber temperatures and AMS humidity (A–E), each of which can be hidden
 - Layer, time left and finish time
 - Pause, continue or stop the print, and change its speed: Silent, Standard, Sport or Ludicrous (recent firmware may need **Developer Mode** turned on for LAN control)
 - Optional print percentage in the menu bar
 - Right-click the menu bar icon to switch the light
-- Optional desktop window that you can move, keep on top and close
+- Optional desktop window that you can move, resize, keep on top and close, with the details minimised to one line if you like
 - 3D view, simple drawing or live camera as the main picture
 - Notification when a print finishes or fails
 - Optional daily on/off schedule for the light
@@ -37,7 +37,7 @@ Pick **Bambu Cloud**, choose your region (Global or China), sign in (verificatio
 
 ### Your model in 3D
 
-In LAN mode the app downloads the file being printed from the printer's storage (FTPS, port 990, same access code and pinned certificate), reads the outer walls from its G-code and draws a rough version. The download is deleted straight after it is read. If the file isn't on the storage, for example with no SD card or USB drive in the printer, an example shape is shown and labelled. Turn this off with **Show the model being printed** in settings. Cloud mode always shows the example shape.
+When your Mac is on the same network as the printer, the app downloads the file being printed from the printer's storage (FTPS, port 990, same access code and pinned certificate), reads the outer walls from its G-code and draws a rough version. The download is deleted straight after it is read. If the file isn't on the storage, for example with no SD card or USB drive in the printer, an example shape is shown and labelled. Turn this off with **Show the model being printed** in settings. In cloud mode the access code comes from your Bambu account and the printer is found on the network by its serial number.
 
 ### Models
 
@@ -89,7 +89,7 @@ The app is signed with a development certificate, not notarized by Apple, so mac
 ## Privacy and security
 
 - The access code and cloud token are stored in the macOS Keychain. Your cloud password is never stored.
-- LAN traffic stays on your network. Cloud mode talks only to Bambu's servers.
+- LAN traffic stays on your network. Cloud mode talks to Bambu's servers, and directly to the printer for the camera and the print file.
 - The cloud API is unofficial and may change or block clients without notice.
 - Not affiliated with Bambu Lab.
 

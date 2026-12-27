@@ -10,42 +10,64 @@ struct HomeView: View {
     @AppStorage("cameraView") private var cameraView = false
     @EnvironmentObject var desktop: DesktopWindow
     @Environment(\.isDesktopWindow) private var isDesktopWindow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var loader = PrintShapeLoader()
     @AppStorage("askedLaunchAtLogin") private var askedLaunchAtLogin = false
 
     var body: some View {
-        VStack(spacing: 0) {
+        GeometryReader { g in page(g.size) }
+            .task(id: p.printFileJob) { if p.connected { loader.load(p.printFileJob) { try await p.localTarget() } } }     // keep the shape through a dropped connection
+    }
+
+    /// Only the desktop window can be minimised.
+    private var compact: Bool { isDesktopWindow && desktop.compact }
+
+    private func page(_ size: CGSize) -> some View {
+        let heroHeight = max(0, size.height - (compact ? StatusLine.height : detailsHeight))
+        return VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 PrinterStage(active: active && !showCamera, loader: loader)
-                if showCamera { CameraView(height: heroHeight, active: active).transition(.opacity) }
+                if showCamera { CameraView(active: active).transition(.opacity) }
                 header
             }
             .frame(height: heroHeight)
             .overlay(alignment: .bottomTrailing) { modelNote }
             .overlay(alignment: .bottom) { connectionBanner }
 
-            VStack(spacing: 10) {
-                LightControl()
-                if !p.readings.isEmpty { ReadingsRow() }
-                if askedLaunchAtLogin || p.phase.isActive || SMAppService.mainApp.status == .enabled {
-                    JobCard()
-                } else {
-                    LaunchPrompt(asked: $askedLaunchAtLogin)
-                }
+            if compact {
+                StatusLine { setCompact(false) }
+            } else {
+                details
             }
-            .padding(.horizontal, Layout.margin)
-            .padding(.bottom, Layout.margin)
-            .frame(maxHeight: .infinity, alignment: .bottom)
         }
-        .task(id: p.printFileJob) { if p.connected { loader.load(p.printFileJob) } }     // keep the shape through a dropped connection
+    }
+
+    private var details: some View {
+        VStack(spacing: 10) {
+            LightControl()
+            if !p.readings.isEmpty { ReadingsRow() }
+            if askedLaunchAtLogin || p.phase.isActive || SMAppService.mainApp.status == .enabled {
+                JobCard()
+            } else {
+                LaunchPrompt(asked: $askedLaunchAtLogin)
+            }
+        }
+        .padding(.horizontal, Layout.margin)
+        .padding(.bottom, Layout.margin)
+        .frame(maxWidth: Layout.controlsWidth)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+    }
+
+    private func setCompact(_ on: Bool) {
+        desktop.setCompact(on, difference: detailsHeight - StatusLine.height, animated: !reduceMotion)
     }
 
     private var showCamera: Bool { cameraView && p.hasCamera }
 
-    /// Whatever the controls below don't need.
-    private var heroHeight: CGFloat {
+    /// What the controls need; the picture gets the rest.
+    private var detailsHeight: CGFloat {
         let readings = p.readings.isEmpty ? 0 : ReadingsRow.height + 10
-        return Layout.height - Layout.margin - 78 - readings - (p.phase.isActive ? JobCard.activeHeight : JobCard.height)
+        return Layout.margin + 78 + readings + (p.phase.isActive ? JobCard.activeHeight : JobCard.height)
     }
 
     // MARK: Header
@@ -79,6 +101,11 @@ struct HomeView: View {
                 }
                 .help(showCamera ? "Show the printer drawing" : "Show the camera")
                 .accessibilityLabel(showCamera ? "Show the printer drawing" : "Show the camera")
+            }
+            if isDesktopWindow {
+                Button { setCompact(!compact) } label: { ToolbarIcon(name: compact ? "rectangle.bottomthird.inset.filled" : "rectangle.bottomhalf.inset.filled", active: compact) }
+                    .help(compact ? "Show the details" : "Minimise the details")
+                    .accessibilityLabel(compact ? "Show the details" : "Minimise the details")
             }
             Button { desktop.toggle() } label: { ToolbarIcon(name: desktop.isOpen ? "pin.fill" : "pin", active: desktop.isOpen) }
                 .help(desktop.isOpen ? "Close the desktop window" : "Keep on the desktop")
@@ -123,7 +150,6 @@ struct HomeView: View {
             switch loader.state {
             case .loading: noteChip("Loading model…", help: "Reading the print file from the printer")
             case .unavailable(let why): noteChip("Example shape", help: why)
-            case .none where p.mode == "cloud": noteChip("Example shape", help: "Your own model shows when connected over the local network")
             default: EmptyView()
             }
         }
@@ -158,6 +184,112 @@ struct HomeView: View {
             .padding(.horizontal, Layout.margin).padding(.bottom, 12)
             .transition(.opacity)
         }
+    }
+}
+
+/// The details minimised to one line: the light, the print and the temperatures.
+struct StatusLine: View {
+    @EnvironmentObject var p: Printer
+    let expand: () -> Void
+    static let height: CGFloat = 50
+
+    var body: some View {
+        let on = p.lightOn && p.connected
+        HStack(spacing: 10) {
+            Button { p.setLight(!p.lightOn) } label: {
+                Image(systemName: on ? "lightbulb.fill" : "lightbulb")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(on ? AnyShapeStyle(.black.opacity(0.85)) : AnyShapeStyle(.primary))
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(on ? AnyShapeStyle(Color.lamp) : AnyShapeStyle(.primary.opacity(0.10))))
+                    .contentShape(Circle())
+            }
+            .disabled(!p.connected)
+            .help(on ? "Turn the light off" : "Turn the light on")
+            .accessibilityLabel(on ? "Light on" : "Light off")
+
+            // Drops the least important parts first when the window is narrow.
+            ViewThatFits(in: .horizontal) {
+                line(finish: true, icons: true)
+                line(finish: false, icons: true)
+                line(finish: false, icons: false)
+                line(finish: false, readings: false)
+            }
+            .frame(maxWidth: .infinity)
+            .opacity(p.connected ? 1 : 0.45)
+
+            Button(action: expand) {
+                Image(systemName: "chevron.up").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                    .frame(width: 28, height: 32).contentShape(Rectangle())
+            }
+            .help("Show the details").accessibilityLabel("Show the details")
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 12).padding(.trailing, 8)
+        .frame(height: Self.height)
+        .overlay(alignment: .top) { if p.phase.isActive { bar } }
+    }
+
+    private var percent: Int { min(max(p.progress ?? 0, 0), 100) }
+
+    private var bar: some View {
+        GeometryReader { g in
+            Rectangle().fill(.primary.opacity(0.10))
+            Rectangle().fill(p.phase == .paused ? Color.orange : Color.brand).frame(width: g.size.width * CGFloat(percent) / 100)
+        }
+        .frame(height: 3)
+        .accessibilityHidden(true)
+    }
+
+    private func line(finish: Bool, readings: Bool = true, icons: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            if p.phase.isActive { Text("\(percent)%").font(.system(size: 15, weight: .semibold, design: .rounded)) }
+            Text(summary(finish: finish)).font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(p.phase.isActive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .fixedSize(horizontal: readings, vertical: true)
+            Spacer(minLength: 6)
+            if readings {
+                HStack(spacing: 9) { ForEach(p.readings, id: \.self) { reading($0, icons) } }
+                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
+            }
+        }
+        .monospacedDigit().lineLimit(1)
+        .help(p.phase.isActive ? p.jobName : "")
+        .accessibilityElement(children: .combine)
+    }
+
+    private func summary(finish: Bool) -> String {
+        guard p.phase.isActive else {
+            return !p.connected ? "Not connected" : p.phase == .finished ? "Print finished" : p.phase == .failed ? "Print stopped" : "Nothing printing"
+        }
+        guard let m = p.remainingMinutes, m > 0 else { return p.phase.label }
+        let left = "\(durationText(minutes: m)) left"
+        if p.phase == .paused { return "Paused · \(left)" }
+        return finish ? left + " · done \(Date().addingTimeInterval(Double(m) * 60).formatted(date: .omitted, time: .shortened))" : left
+    }
+
+    @ViewBuilder private func reading(_ r: Printer.Reading, _ icons: Bool) -> some View {
+        switch r {
+        case .nozzle: temperature("Nozzle", icons ? "flame" : nil, p.nozzle)
+        case .bed: temperature("Bed", icons ? "square.bottomhalf.filled" : nil, p.bed)
+        case .chamber: temperature("Chamber", icons ? "cube" : nil, p.chamber)
+        case .humidity:
+            if let u = p.humidity.wettest {
+                pair(icons ? "humidity" : nil, u.level.letter).help("AMS humidity").accessibilityLabel("AMS humidity level \(u.level.letter)")
+            }
+        }
+    }
+
+    private func temperature(_ name: String, _ icon: String?, _ value: Double?) -> some View {
+        pair(icon, value.map { "\(Int($0.rounded()))°" } ?? "–").help(name).accessibilityLabel(spokenTemp(name, value, nil))
+    }
+
+    private func pair(_ icon: String?, _ text: String) -> some View {
+        HStack(spacing: 3) {
+            if let icon { Image(systemName: icon).font(.system(size: 10)).foregroundStyle(.secondary) }
+            Text(text)
+        }
+        .fixedSize()
     }
 }
 
@@ -513,7 +645,6 @@ enum LoginItem {
 
 /// Live camera, filling the same space as the printer.
 struct CameraView: View {
-    let height: CGFloat
     /// False while another page covers it.
     var active = true
     @EnvironmentObject var p: Printer
@@ -524,8 +655,7 @@ struct CameraView: View {
         ZStack {
             Color.black
             if let image = camera.image {
-                Image(nsImage: image).resizable().scaledToFill()
-                    .frame(width: Layout.width, height: height).clipped()
+                Color.clear.overlay { Image(nsImage: image).resizable().scaledToFill() }.clipped()
                     .blur(radius: 30, opaque: true).opacity(0.55)
                 Image(nsImage: image).resizable().scaledToFit()
                     .opacity(camera.status == .live ? 1 : 0.5)
@@ -543,7 +673,8 @@ struct CameraView: View {
             }
             LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3))
         }
-        .frame(width: Layout.width, height: height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
         .overlay(alignment: .bottomLeading) {
             if camera.image != nil {
                 let live = camera.status == .live
@@ -562,7 +693,7 @@ struct CameraView: View {
         .background(WindowVisibility(visible: $onScreen))
         // Only streams while somebody can see it.
         .task(id: [p.mode, p.host, p.accessCode, p.serial, active && onScreen ? "on" : ""]) {
-            if active && onScreen { await camera.watch { try await p.cameraTarget() } }
+            if active && onScreen { await camera.watch { try await p.localTarget() } }
         }
     }
 }

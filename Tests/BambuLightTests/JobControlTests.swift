@@ -46,4 +46,13 @@ final class JobControlTests: XCTestCase {
         XCTAssertEqual(p.control.pending, .pause)
         XCTAssertEqual(allowed(), [])          // one at a time
     }
+
+    /// Minimising and restoring the desktop window ends where it started, and the top edge stays put.
+    @MainActor func testDesktopWindowResizing() {
+        let start = NSRect(x: 50, y: 100, width: 500, height: 800)
+        let small = DesktopWindow.resized(start, by: -236, minimum: Layout.compactMinimum)
+        XCTAssertEqual(small, NSRect(x: 50, y: 336, width: 500, height: 564))
+        XCTAssertEqual(DesktopWindow.resized(small, by: 236, minimum: Layout.size), start)
+        XCTAssertEqual(DesktopWindow.resized(NSRect(x: 0, y: 0, width: 320, height: 250), by: 236, minimum: Layout.size).size, Layout.size)
+    }
 }

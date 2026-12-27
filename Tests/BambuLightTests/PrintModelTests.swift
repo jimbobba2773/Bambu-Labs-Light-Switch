@@ -90,6 +90,14 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertNotNil(WhatsNew.entry(for: version), "Add a What’s New entry for \(version)")
     }
 
+    func testLikelyFiles() {
+        XCTAssertEqual(PrintFile.likelyFiles(name: "Box", file: "/data/Metadata/plate_1.gcode"),
+                       ["/cache/Box.gcode.3mf", "/cache/Box.3mf", "/Box.gcode.3mf", "/Box.3mf"])
+        XCTAssertEqual(PrintFile.likelyFiles(name: "Box.3mf", file: "Box.3mf"), ["/cache/Box.3mf", "/Box.3mf"])
+        XCTAssertEqual(PrintFile.likelyFiles(name: "", file: ""), [])
+        XCTAssertEqual(PrintFile.likelyFiles(name: "../x", file: ""), [])
+    }
+
     func testShowsOncePerVersion() {
         XCTAssertTrue(WhatsNew.shouldShow(lastSeen: "", current: "2.0.0"))
         XCTAssertFalse(WhatsNew.shouldShow(lastSeen: "2.0.0", current: "2.0.0"))

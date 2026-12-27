@@ -5,13 +5,15 @@ import SwiftUI
 @MainActor
 final class DesktopWindow: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var isOpen = false
+    /// The details under the picture are reduced to one line.
+    @Published private(set) var compact = UserDefaults.standard.bool(forKey: compactKey)
     private let printer: Printer
     private var window: NSWindow?
     private var tearing = false
     /// Called once the window has taken over from the popover.
     var onOpen: (() -> Void)?
 
-    static let openKey = "desktopWindowOpen", onTopKey = "desktopWindowOnTop"
+    static let openKey = "desktopWindowOpen", onTopKey = "desktopWindowOnTop", compactKey = "desktopWindowCompact"
     private static let frameName = "BambuLightDesktopWindow"
 
     init(printer: Printer) {
@@ -38,6 +40,26 @@ final class DesktopWindow: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func close() { window?.close() }
+
+    private var minimum: CGSize { compact ? Layout.compactMinimum : Layout.size }
+
+    /// Minimises or restores the details. The window changes by what they take up, so the picture keeps its size.
+    func setCompact(_ on: Bool, difference: CGFloat, animated: Bool) {
+        guard on != compact else { return }
+        compact = on
+        UserDefaults.standard.set(on, forKey: Self.compactKey)
+        guard let w = window else { return }
+        w.contentMinSize = minimum
+        var f = Self.resized(w.frame, by: on ? -difference : difference, minimum: minimum)
+        if let screen = w.screen?.visibleFrame, f.minY < screen.minY { f.origin.y = min(screen.minY, screen.maxY - f.height) }
+        w.setFrame(f, display: true, animate: animated)
+    }
+
+    /// A frame made taller or shorter with its top left corner in place, never below the minimum size.
+    static func resized(_ f: NSRect, by change: CGFloat, minimum: CGSize) -> NSRect {
+        let h = max(minimum.height, f.height + change)
+        return NSRect(x: f.minX, y: f.maxY - h, width: max(minimum.width, f.width), height: h)
+    }
 
     func applyLevel() {
         window?.level = UserDefaults.standard.object(forKey: Self.onTopKey) as? Bool ?? true ? .floating : .normal
@@ -70,7 +92,7 @@ final class DesktopWindow: NSObject, ObservableObject, NSWindowDelegate {
 
     private func make() -> NSWindow {
         let size = Layout.size
-        let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Bambu Light"
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
@@ -86,7 +108,8 @@ final class DesktopWindow: NSObject, ObservableObject, NSWindowDelegate {
         w.setContentSize(size)
         w.delegate = self
         if !w.setFrameUsingName(Self.frameName) || w.screen == nil { w.center() }
-        w.setContentSize(size)      // a saved frame may come from a version with another size
+        w.contentMinSize = minimum
+        w.setFrame(Self.resized(w.frame, by: 0, minimum: minimum), display: false)      // a saved frame may be smaller than this version allows
         w.setFrameAutosaveName(Self.frameName)
         return w
     }
