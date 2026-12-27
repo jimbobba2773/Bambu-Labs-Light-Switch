@@ -21,6 +21,7 @@ final class Printer: ObservableObject {
     @Published var layerCount: Int?
     @Published var filament = FilamentTracker()
     @Published var humidity = HumidityTracker()
+    @Published var ams = AMSTracker()
     @Published var speed = SpeedState()
     @Published var control = JobControlState()
 
@@ -40,6 +41,7 @@ final class Printer: ObservableObject {
     @AppStorage("showBed") var showBed = true
     @AppStorage("showChamber") var showChamber = true      // only on models with a sensor
     @AppStorage("showHumidity") var showHumidity = true    // only when an AMS reports it
+    @AppStorage("showAMS") var showAMS = true              // the spools; only when there is an AMS
     @AppStorage("scheduleEnabled") var scheduleEnabled = false
     @AppStorage("scheduleOn") var scheduleOn = 18 * 60       // minutes since midnight
     @AppStorage("scheduleOff") var scheduleOff = 23 * 60
@@ -59,6 +61,7 @@ final class Printer: ObservableObject {
     private var speedTask: Task<Void, Never>?
     private var controlTask: Task<Void, Never>?
     private var search: (serial: String, task: Task<String?, Never>)?
+    private var lastSerial: String?
     private var lastScheduled: Bool?
     private var pendingScheduled: Bool?
     private let hotKey = HotKey()
@@ -112,6 +115,12 @@ final class Printer: ObservableObject {
         if showHumidity && humidity.wettest != nil { r.append(.humidity) }
         return r
     }
+
+    /// Height of the AMS card, or 0 when it isn't shown.
+    var amsHeight: CGFloat { showAMS ? AMSCard.height(units: ams.shown.count) : 0 }
+
+    /// The menu bar window grows to fit the AMS, so the printer keeps its size.
+    var popoverSize: CGSize { CGSize(width: Layout.width, height: Layout.height + (amsHeight > 0 ? amsHeight + 10 : 0)) }
 
     /// How much of the part stands on the plate (0–1): layers when reported, otherwise the time-based percentage.
     var builtFraction: Double {
@@ -258,6 +267,10 @@ final class Printer: ObservableObject {
     func connect() {
         reconnectTask?.cancel()
         guard isConfigured else { status = "Not configured"; return }
+        if let last = lastSerial, last != serial {      // don't show one printer's spools for another
+            ams = AMSTracker(); humidity = HumidityTracker(); filament = FilamentTracker(); speed = SpeedState()
+        }
+        lastSerial = serial
         let topics = ["device/\(serial)/report"]
         if mode == "cloud" {
             mqtt.connect(host: api.mqttHost, verifyCert: true, username: "u_\(cloudUid)",
@@ -440,6 +453,9 @@ final class Printer: ObservableObject {
         var h = humidity
         h.update(with: p)
         if h != humidity { humidity = h }
+        var a = ams
+        a.update(with: p)
+        if a != ams { ams = a }
         var s = speed
         s.update(with: p)
         if s != speed { speed = s }

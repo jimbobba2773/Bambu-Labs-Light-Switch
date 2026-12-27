@@ -11,6 +11,26 @@ enum Layout {
     /// Largest height the printer is drawn at in the standard width; taller would push it past the sides.
     static let sceneHeight: CGFloat = 338
     static func sceneHeight(in size: CGSize) -> CGFloat { min(size.height, size.width * sceneHeight / width) }
+    /// From this width the desktop window can show the details beside the picture, and be as low as `wideMinimumHeight`.
+    static let wideWidth: CGFloat = 700
+    static let wideMinimumHeight: CGFloat = 370
+    static let headerHeight: CGFloat = 54
+    static func isWide(_ s: CGSize) -> Bool { s.width >= wideWidth && (s.height < height || s.width >= s.height * 1.15) }
+    /// The details take a share of a wide window, so they grow along with the picture.
+    static func sideWidth(in total: CGFloat) -> CGFloat { min(max(total * 0.42, width), width * maxSideScale) }
+    static let maxSideScale: CGFloat = 1.7
+    /// How much the details are enlarged to fill their side of the window, or reduced to fit a low one.
+    static func sideScale(side: CGFloat, height: CGFloat, details: CGFloat) -> CGFloat {
+        min(max(min(side / width, height / details), 0.6), maxSideScale)
+    }
+    /// Nearest allowed size with the details showing: low windows have to be wide.
+    static func fitted(_ s: CGSize, from old: CGSize) -> CGSize {
+        var s = CGSize(width: max(s.width, width), height: max(s.height, wideMinimumHeight))
+        if s.width < wideWidth && s.height < height {
+            if old.width >= wideWidth { s.width = wideWidth } else { s.height = height }
+        }
+        return s
+    }
     /// The controls stop growing here, so they stay readable in a wide window.
     static let controlsWidth: CGFloat = 560
     static let margin: CGFloat = 14

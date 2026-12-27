@@ -28,7 +28,7 @@ final class MenuBarController: NSObject, NSWindowDelegate {
             b.font = .monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
         }
         updateIcon()
-        changes = printer.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] in self?.updateIcon() }
+        changes = printer.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] in self?.updateIcon(); self?.fitPanel() }
         desktop.onOpen = { [weak self] in self?.discardPanel() }
     }
 
@@ -57,6 +57,11 @@ final class MenuBarController: NSObject, NSWindowDelegate {
         else if Date().timeIntervalSince(closedAt) > 0.25 { openPanel() }      // else this same click just closed it
     }
 
+    /// Brings up whichever window is in use.
+    func show() {
+        if desktop.isOpen { desktop.open() } else if !isPanelOpen { openPanel() }
+    }
+
     // MARK: Popover
 
     private func openPanel() {
@@ -65,6 +70,7 @@ final class MenuBarController: NSObject, NSWindowDelegate {
         panel = p
         let icon = anchor.convertToScreen(button.convert(button.bounds, to: nil))
         let screen = (anchor.screen ?? NSScreen.main)?.visibleFrame ?? icon
+        fitPanel()
         let x = max(screen.minX + 8, min(icon.minX, screen.maxX - p.frame.width - 8))
         p.setFrameTopLeftPoint(NSPoint(x: x, y: min(icon.minY, screen.maxY) - 5))
         p.makeKeyAndOrderFront(nil)
@@ -72,6 +78,13 @@ final class MenuBarController: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated { self?.closePanel() }
         }
         DispatchQueue.main.async { [weak self] in button.highlight(self?.isPanelOpen == true) }     // after the click's own highlight ends
+    }
+
+    /// Follows the height the contents need, keeping the top edge in place.
+    private func fitPanel() {
+        guard let p = panel, p.frame.size != printer.popoverSize else { return }
+        let size = printer.popoverSize
+        p.setFrame(NSRect(x: p.frame.minX, y: p.frame.maxY - size.height, width: size.width, height: size.height), display: true)
     }
 
     private func closePanel() {

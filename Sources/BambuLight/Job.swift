@@ -47,7 +47,7 @@ struct FilamentTracker: Equatable {
         for unit in ams["ams"] as? [[String: Any]] ?? [] {
             guard let u = Self.int(unit["id"]) else { continue }
             for tray in unit["tray"] as? [[String: Any]] ?? [] {
-                if let t = Self.int(tray["id"]), let c = tray["tray_color"] as? String { trays[u * 4 + t] = c }
+                if let t = Self.int(tray["id"]), let c = tray["tray_color"] as? String { trays[u < 128 ? u * 4 + t : u] = c }
             }
         }
     }

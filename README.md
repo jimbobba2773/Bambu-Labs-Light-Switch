@@ -7,11 +7,12 @@ A small macOS menu bar app for turning your Bambu Lab printer's light on and off
 - One-click chamber light switch (or **⌃⌥L** from anywhere)
 - The model you're printing, growing layer by layer in 3D (on the same network as the printer)
 - Nozzle, bed and chamber temperatures and AMS humidity (A–E), each of which can be hidden
+- AMS filaments: colour, type and how much is left in each slot
 - Layer, time left and finish time
 - Pause, continue or stop the print, and change its speed: Silent, Standard, Sport or Ludicrous (recent firmware may need **Developer Mode** turned on for LAN control)
 - Optional print percentage in the menu bar
 - Right-click the menu bar icon to switch the light
-- Optional desktop window that you can move, resize, keep on top and close, with the details minimised to one line if you like
+- Optional desktop window that you can move, resize, keep on top and close, with the controls beside the picture when it is wide, or minimised to one line
 - 3D view, simple drawing or live camera as the main picture
 - Notification when a print finishes or fails
 - Optional daily on/off schedule for the light
@@ -73,6 +74,7 @@ The app is signed with a development certificate, not notarized by Apple, so mac
 | `App.swift`, `MenuBarIcon.swift` | Menu bar entry point and its icon |
 | `ContentView.swift`, `HomeView.swift`, `SettingsView.swift`, `WhatsNew.swift` | The popover and its pages |
 | `MenuBarController.swift` | The menu bar icon, its clicks and the popover |
+| `AMS.swift` | What is in each AMS slot, and the card that shows it |
 | `DesktopWindow.swift` | The movable desktop window |
 | `Theme.swift` | Sizes, colours, glass and button styles |
 | `Printer.swift` | State, connection management, Keychain and certificate pinning |

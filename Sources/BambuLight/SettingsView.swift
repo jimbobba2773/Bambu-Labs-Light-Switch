@@ -94,6 +94,7 @@ struct SettingsView: View {
             Toggle("Chamber temperature", isOn: p.model.hasChamberSensor ? p.$showChamber : .constant(false))
                 .disabled(!p.model.hasChamberSensor)
             Toggle("AMS humidity", isOn: p.$showHumidity)
+            Toggle("AMS filaments", isOn: p.$showAMS)
         } header: { Text("Show on main page") } footer: { note(readingsNote) }
         Section {
             Toggle("Show print progress in menu bar", isOn: p.$menuBarProgress)

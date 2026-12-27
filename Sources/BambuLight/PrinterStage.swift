@@ -81,6 +81,8 @@ struct PrinterStage: View {
     @AppStorage("flatView") private var flatView = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var active = true
+    /// The details sit to the right instead of below.
+    var wide = false
     @ObservedObject var loader: PrintShapeLoader
     @State private var drag: CGFloat = 0
     @GestureState private var dragging = false
@@ -96,7 +98,7 @@ struct PrinterStage: View {
 
     private func stage(height: CGFloat) -> some View {
         ZStack {
-            StageBackdrop(lit: lit, flat: flatView, scale: height / Layout.sceneHeight)
+            StageBackdrop(lit: lit, flat: flatView, scale: height / Layout.sceneHeight, fade: wide ? .trailing : .bottom)
             if flatView {
                 PrinterFlatView().padding(.top, 52).padding(.bottom, 26)
             } else {
@@ -136,6 +138,7 @@ struct StageBackdrop: View {
     let lit: Bool
     var flat = false
     var scale: CGFloat = 1
+    var fade: UnitPoint = .bottom
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -161,6 +164,6 @@ struct StageBackdrop: View {
         .animation(.easeInOut(duration: 0.45), value: lit)
         // Melts into the popover instead of ending at a hard edge
         .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72), .init(color: .clear, location: 1)],
-                             startPoint: .top, endPoint: .bottom))
+                             startPoint: fade == .bottom ? .top : .leading, endPoint: fade))
     }
 }

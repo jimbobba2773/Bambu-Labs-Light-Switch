@@ -4,6 +4,23 @@ All notable changes to Bambu Light are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-27
+
+### Added
+- AMS filaments under the temperatures: each slot's colour, type and, for spools with a Bambu tag, how much is left, with the one in use outlined. Works with several AMS units and can be turned off in settings.
+
+### Fixed
+- Readings from one printer no longer linger after switching to another.
+
+## [2.5.0] - 2026-12-27
+
+### Added
+- In a wide desktop window the controls move to the right of the printer or camera, and both grow with the window.
+- Opening the app again while it is running shows its window.
+
+### Fixed
+- An empty "Bambu Light Settings" window could open by itself.
+
 ## [2.4.0] - 2026-12-27
 
 ### Added
@@ -95,7 +112,9 @@ First release.
 - An expired cloud session sends you back to sign-in.
 - The light switch confirms its state with the printer and corrects itself if the printer doesn't respond.
 
-[Unreleased]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.5.0...v2.6.0
+[2.5.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.1.0...v2.2.0

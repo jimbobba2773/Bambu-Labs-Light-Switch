@@ -22,30 +22,44 @@ struct HomeView: View {
     /// Only the desktop window can be minimised.
     private var compact: Bool { isDesktopWindow && desktop.compact }
 
+    /// The picture with the details underneath, or beside it in a wide window. Both are placed by hand in one layout, so
+    /// the scene and the camera carry on when the arrangement changes.
     private func page(_ size: CGSize) -> some View {
-        let heroHeight = max(0, size.height - (compact ? StatusLine.height : detailsHeight))
-        return VStack(spacing: 0) {
-            ZStack(alignment: .top) {
-                PrinterStage(active: active && !showCamera, loader: loader)
+        let wide = isDesktopWindow && !compact && Layout.isWide(size)
+        let side = wide ? Layout.sideWidth(in: size.width) : 0
+        let below = compact ? StatusLine.height : wide ? 0 : detailsHeight
+        let picture = CGSize(width: max(0, size.width - side), height: max(0, size.height - below))
+        return ZStack(alignment: .topLeading) {
+            ZStack {
+                PrinterStage(active: active && !showCamera, wide: wide, loader: loader)
                 if showCamera { CameraView(active: active).transition(.opacity) }
-                header
             }
-            .frame(height: heroHeight)
+            .frame(width: picture.width, height: picture.height)
             .overlay(alignment: .bottomTrailing) { modelNote }
             .overlay(alignment: .bottom) { connectionBanner }
 
             if compact {
-                StatusLine { setCompact(false) }
+                StatusLine { setCompact(false, size) }
+                    .frame(width: size.width).offset(y: picture.height)
             } else {
+                let room = max(0, size.height - Layout.headerHeight)
+                let scale = wide ? Layout.sideScale(side: side, height: room, details: detailsHeight) : 1
                 details
+                    .frame(width: wide ? side / scale : size.width)
+                    .scaleEffect(scale)
+                    .frame(width: wide ? side : size.width, height: wide ? room : below, alignment: wide ? .center : .bottom)
+                    .offset(x: wide ? picture.width : 0, y: wide ? Layout.headerHeight : picture.height)
             }
+            header(size).frame(width: size.width)
         }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
     private var details: some View {
         VStack(spacing: 10) {
             LightControl()
             if !p.readings.isEmpty { ReadingsRow() }
+            if p.amsHeight > 0 { AMSCard() }
             if askedLaunchAtLogin || p.phase.isActive || SMAppService.mainApp.status == .enabled {
                 JobCard()
             } else {
@@ -55,11 +69,11 @@ struct HomeView: View {
         .padding(.horizontal, Layout.margin)
         .padding(.bottom, Layout.margin)
         .frame(maxWidth: Layout.controlsWidth)
-        .frame(maxHeight: .infinity, alignment: .bottom)
     }
 
-    private func setCompact(_ on: Bool) {
-        desktop.setCompact(on, difference: detailsHeight - StatusLine.height, animated: !reduceMotion)
+    private func setCompact(_ on: Bool, _ size: CGSize) {
+        // A wide window keeps its size: the details come and go beside the picture.
+        desktop.setCompact(on, difference: Layout.isWide(size) ? 0 : detailsHeight - StatusLine.height, animated: !reduceMotion)
     }
 
     private var showCamera: Bool { cameraView && p.hasCamera }
@@ -67,12 +81,13 @@ struct HomeView: View {
     /// What the controls need; the picture gets the rest.
     private var detailsHeight: CGFloat {
         let readings = p.readings.isEmpty ? 0 : ReadingsRow.height + 10
-        return Layout.margin + 78 + readings + (p.phase.isActive ? JobCard.activeHeight : JobCard.height)
+        let ams = p.amsHeight > 0 ? p.amsHeight + 10 : 0
+        return Layout.margin + 78 + readings + ams + (p.phase.isActive ? JobCard.activeHeight : JobCard.height)
     }
 
     // MARK: Header
 
-    private var header: some View {
+    private func header(_ size: CGSize) -> some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.displayName).font(.system(size: 17, weight: .semibold)).lineLimit(1)
@@ -86,14 +101,14 @@ struct HomeView: View {
             .accessibilityElement(children: .combine)
             .allowsHitTesting(false)
             Spacer()
-            toolbar
+            toolbar(size)
         }
         .padding(.leading, isDesktopWindow ? 40 : 18).padding(.trailing, 12).padding(.top, 13)      // clear of the close button
         .padding(.bottom, 8)
         .background(WindowDragArea())
     }
 
-    private var toolbar: some View {
+    private func toolbar(_ size: CGSize) -> some View {
         HStack(spacing: 0) {
             if p.hasCamera {
                 Button { withAnimation(.easeInOut(duration: 0.25)) { cameraView.toggle() } } label: {
@@ -103,7 +118,7 @@ struct HomeView: View {
                 .accessibilityLabel(showCamera ? "Show the printer drawing" : "Show the camera")
             }
             if isDesktopWindow {
-                Button { setCompact(!compact) } label: { ToolbarIcon(name: compact ? "rectangle.bottomthird.inset.filled" : "rectangle.bottomhalf.inset.filled", active: compact) }
+                Button { setCompact(!compact, size) } label: { ToolbarIcon(name: compact ? "rectangle.bottomthird.inset.filled" : "rectangle.bottomhalf.inset.filled", active: compact) }
                     .help(compact ? "Show the details" : "Minimise the details")
                     .accessibilityLabel(compact ? "Show the details" : "Minimise the details")
             }

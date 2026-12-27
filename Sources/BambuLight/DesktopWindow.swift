@@ -41,7 +41,11 @@ final class DesktopWindow: NSObject, ObservableObject, NSWindowDelegate {
 
     func close() { window?.close() }
 
-    private var minimum: CGSize { compact ? Layout.compactMinimum : Layout.size }
+    private var minimum: CGSize { compact ? Layout.compactMinimum : CGSize(width: Layout.width, height: Layout.wideMinimumHeight) }
+
+    func windowWillResize(_ sender: NSWindow, to size: NSSize) -> NSSize {
+        compact ? size : Layout.fitted(size, from: sender.frame.size)
+    }
 
     /// Minimises or restores the details. The window changes by what they take up, so the picture keeps its size.
     func setCompact(_ on: Bool, difference: CGFloat, animated: Bool) {
@@ -51,6 +55,10 @@ final class DesktopWindow: NSObject, ObservableObject, NSWindowDelegate {
         guard let w = window else { return }
         w.contentMinSize = minimum
         var f = Self.resized(w.frame, by: on ? -difference : difference, minimum: minimum)
+        if !on {
+            let s = Layout.fitted(f.size, from: f.size)
+            f = NSRect(x: f.minX, y: f.maxY - s.height, width: s.width, height: s.height)
+        }
         if let screen = w.screen?.visibleFrame, f.minY < screen.minY { f.origin.y = min(screen.minY, screen.maxY - f.height) }
         w.setFrame(f, display: true, animate: animated)
     }
@@ -91,12 +99,13 @@ final class DesktopWindow: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     private func make() -> NSWindow {
-        let size = Layout.size
+        let size = printer.popoverSize
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Bambu Light"
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.isReleasedWhenClosed = false
+        w.isRestorable = false
         w.standardWindowButton(.miniaturizeButton)?.isHidden = true
         w.standardWindowButton(.zoomButton)?.isHidden = true
         w.isOpaque = false
@@ -109,7 +118,9 @@ final class DesktopWindow: NSObject, ObservableObject, NSWindowDelegate {
         w.delegate = self
         if !w.setFrameUsingName(Self.frameName) || w.screen == nil { w.center() }
         w.contentMinSize = minimum
-        w.setFrame(Self.resized(w.frame, by: 0, minimum: minimum), display: false)      // a saved frame may be smaller than this version allows
+        // A saved frame may be smaller than this version allows.
+        let fitted = compact ? w.frame.size : Layout.fitted(w.frame.size, from: w.frame.size)
+        w.setFrame(Self.resized(w.frame, by: fitted.height - w.frame.height, minimum: minimum), display: false)
         w.setFrameAutosaveName(Self.frameName)
         return w
     }

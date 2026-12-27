@@ -8,6 +8,13 @@ struct WhatsNew {
     let items: [Item]
 
     static let releases: [WhatsNew] = [
+        WhatsNew(version: "2.6.0", items: [
+            Item(icon: "circle.grid.2x1.fill", title: "See what’s in your AMS", detail: "Every slot shows its colour, filament and, for Bambu spools, how much is left. The one in use is outlined. Turn it off in Settings if you don’t need it."),
+        ]),
+        WhatsNew(version: "2.5.0", items: [
+            Item(icon: "rectangle.righthalf.inset.filled", title: "Side by side", detail: "Stretch the desktop window wide and the controls move to the right of the printer or camera. Both grow with the window."),
+            Item(icon: "xmark.rectangle", title: "No more empty window", detail: "An empty “Bambu Light Settings” window could open by itself. It’s gone."),
+        ]),
         WhatsNew(version: "2.4.0", items: [
             Item(icon: "arrow.up.left.and.arrow.down.right", title: "Make it bigger", detail: "Pin the window to your desktop, then drag any edge or corner. The printer or camera grows to fill it."),
             Item(icon: "rectangle.bottomthird.inset.filled", title: "Minimise the details", detail: "In the desktop window, shrink everything under the picture to one line with the light, progress, time left and temperatures."),

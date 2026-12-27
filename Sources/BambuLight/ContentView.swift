@@ -32,7 +32,7 @@ struct ContentView: View {
             case .whatsNew: WhatsNewView(done: { go(p.isConfigured ? .home : .setup) }).frame(maxWidth: Layout.controlsWidth).transition(slide)
             }
         }
-        .frame(width: isDesktopWindow ? nil : Layout.width, height: isDesktopWindow ? nil : Layout.height)
+        .frame(width: isDesktopWindow ? nil : Layout.width, height: isDesktopWindow ? nil : p.popoverSize.height)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(WindowDragArea())
         .clipped()
