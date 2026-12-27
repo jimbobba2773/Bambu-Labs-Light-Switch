@@ -61,4 +61,19 @@ final class CameraTests: XCTestCase {
         var parser = CameraFrameParser()
         XCTAssertTrue(parser.append(frame([1, 2, 3, 4, 5])).malformed)
     }
+
+    func testRetriesSlowDown() {
+        XCTAssertEqual((0...5).map(CameraViewModel.retryDelay), [3, 6, 12, 24, 30, 30])
+    }
+
+    @MainActor func testCameraOnSupportedModelsInBothModes() {
+        let p = Printer(live: false)
+        let old = (p.mode, p.modelChoice)
+        defer { (p.mode, p.modelChoice) = old }
+        for mode in ["lan", "cloud"] {
+            p.mode = mode
+            p.modelChoice = "p1s"; XCTAssertTrue(p.hasCamera)
+            p.modelChoice = "x1c"; XCTAssertFalse(p.hasCamera)
+        }
+    }
 }

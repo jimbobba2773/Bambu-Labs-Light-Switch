@@ -45,6 +45,19 @@ final class PrinterDiscovery: ObservableObject {
         }
     }
 
+    /// The address of one printer, or nil if it doesn't announce itself in time.
+    static func locate(serial: String, timeout: TimeInterval = 12) async -> String? {
+        let d = PrinterDiscovery()
+        d.start()
+        defer { d.stop() }
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end, !Task.isCancelled {
+            if let p = d.found.first(where: { $0.id == serial }) { return p.ip }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return nil
+    }
+
     func stop() {
         groups.forEach { $0.cancel() }
         groups = []

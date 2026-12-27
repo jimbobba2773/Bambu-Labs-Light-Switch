@@ -138,6 +138,25 @@ final class Printer: ObservableObject {
         return .error
     }
 
+    var hasCamera: Bool { model.supportsCamera }
+
+    /// The live picture always comes straight from the printer over the local network. When signed in to Bambu Cloud,
+    /// the account supplies the access code and the printer is looked up on the network.
+    func cameraTarget() async throws -> CameraTarget {
+        let id = serial
+        if mode == "lan" { return CameraTarget(host: host.trimmingCharacters(in: .whitespaces), accessCode: accessCode, serial: id) }
+        if devices.first(where: { $0.id == id })?.accessCode == nil {
+            devices = try await api.devices(token: cloudToken)
+        }
+        guard let code = devices.first(where: { $0.id == id })?.accessCode else {
+            throw CloudError.message("Bambu Cloud didn’t provide the printer’s access code. Connect over the local network in Settings to use the camera.")
+        }
+        guard let ip = await PrinterDiscovery.locate(serial: id) else {
+            throw CloudError.message("Can’t find the printer on this network. The camera works only when your Mac is on the same network as the printer.")
+        }
+        return CameraTarget(host: ip, accessCode: code, serial: id)
+    }
+
     var isConfigured: Bool {
         mode == "cloud" ? (!cloudToken.isEmpty && !cloudUid.isEmpty && !serial.isEmpty)
                         : (!host.isEmpty && !serial.isEmpty && !accessCode.isEmpty)

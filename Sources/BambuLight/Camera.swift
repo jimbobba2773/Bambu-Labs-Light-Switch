@@ -62,7 +62,7 @@ final class CameraClient {
                     c.send(content: CameraProtocol.authPacket(user: "bblp", accessCode: accessCode), completion: .contentProcessed { _ in })
                     self.receive(c)
                 case .failed(let e):
-                    self.onState?(self.pinFailed ? "Certificate changed — printer identity doesn't match" : "Camera unavailable: \(e.localizedDescription)")
+                    self.onState?(self.pinFailed ? CameraViewModel.pinMessage : "Camera unavailable: \(e.localizedDescription)")
                 case .waiting(let e): self.onState?("Camera unreachable: \(e.localizedDescription)")
                 default: break
                 }
@@ -92,38 +92,74 @@ final class CameraClient {
     }
 }
 
+struct CameraTarget {
+    let host: String, accessCode: String, serial: String
+}
+
+/// Keeps the picture coming for as long as it is watched, reconnecting when the stream fails or freezes.
 @MainActor
 final class CameraViewModel: ObservableObject {
-    @Published var image: NSImage?
-    @Published var message: String? = "Connecting to camera…"
+    enum Status: Equatable {
+        case connecting, live
+        case trouble(String)
+    }
+
+    /// The newest frame. It stays up while reconnecting, when `status` says it is no longer live.
+    @Published private(set) var image: NSImage?
+    @Published private(set) var status = Status.connecting
 
     private let client = CameraClient()
-    private var watchdog: Task<Void, Never>?
+    private var lastSign = Date()
+    private var failure: String?
+    nonisolated static let pinMessage = "Certificate changed — printer identity doesn't match"
 
     init() {
         client.onFrame = { [weak self] data in
             guard let img = NSImage(data: data) else { return }
-            Task { @MainActor in self?.image = img; self?.message = nil }
+            Task { @MainActor in
+                guard let self, self.watching else { return }
+                self.image = img; self.lastSign = Date()
+                if self.status != .live { self.status = .live }
+            }
         }
         client.onState = { [weak self] s in
-            Task { @MainActor in self?.message = s }
+            Task { @MainActor in self?.failure = s }
         }
     }
 
-    func start(host: String, accessCode: String, serial: String) {
-        image = nil
-        message = "Connecting to camera…"
-        client.start(host: host.trimmingCharacters(in: .whitespaces), accessCode: accessCode) { CertPins.check(serial, $0) }
-        watchdog?.cancel()
-        watchdog = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 10_000_000_000)
-            guard !Task.isCancelled, let self, self.image == nil, self.message == "Connecting to camera…" else { return }
-            self.message = "No video. Enable LAN mode liveview on the printer (Settings → General)."
+    private var watching = false
+
+    /// Runs until the surrounding task is cancelled.
+    func watch(patience: TimeInterval = 15, _ locate: () async throws -> CameraTarget) async {
+        watching = true
+        status = .connecting
+        defer { watching = false; client.stop() }
+        var attempt = 0
+        while !Task.isCancelled {
+            failure = nil
+            lastSign = Date()
+            do {
+                let t = try await locate()
+                if Task.isCancelled { return }
+                lastSign = Date()
+                client.start(host: t.host, accessCode: t.accessCode) { CertPins.check(t.serial, $0) }
+            } catch {
+                if Task.isCancelled { return }
+                failure = error.localizedDescription
+            }
+            while failure == nil, Date().timeIntervalSince(lastSign) < patience {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if Task.isCancelled { return }
+                if status == .live { attempt = 0 }
+            }
+            client.stop()
+            let wasLive = status == .live
+            status = .trouble(failure ?? (wasLive ? "The picture stopped" : "No video. Enable LAN mode liveview on the printer (Settings → General)."))
+            if failure == Self.pinMessage { return }      // trying again can't help, and shouldn't
+            try? await Task.sleep(nanoseconds: UInt64(Self.retryDelay(attempt) * 1_000_000_000))
+            attempt += 1
         }
     }
 
-    func stop() {
-        watchdog?.cancel()
-        client.stop()
-    }
+    nonisolated static func retryDelay(_ attempt: Int) -> Double { min(30, 3 * pow(2, Double(min(attempt, 4)))) }
 }

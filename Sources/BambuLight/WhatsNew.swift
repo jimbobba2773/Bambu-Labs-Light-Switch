@@ -8,6 +8,10 @@ struct WhatsNew {
     let items: [Item]
 
     static let releases: [WhatsNew] = [
+        WhatsNew(version: "2.2.0", items: [
+            Item(icon: "video.fill", title: "Camera as your main picture", detail: "Click the camera button, or pick Live camera in Settings, to see the real printer instead of the 3D one. It stays that way until you switch back."),
+            Item(icon: "arrow.clockwise", title: "A steadier picture", detail: "The camera reconnects by itself, and says so when the picture isn’t live."),
+        ]),
         WhatsNew(version: "2.1.0", items: [
             Item(icon: "pin.fill", title: "Keep it on your desktop", detail: "Click the pin, or drag the window off the menu bar. Move it anywhere, and close it when you’re done."),
             Item(icon: "cursorarrow.click.2", title: "Right-click for the light", detail: "Right-click the menu bar icon to turn the light on or off without opening anything."),

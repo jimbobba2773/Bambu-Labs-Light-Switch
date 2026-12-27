@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var launchAtLogin = LoginItem.isOn
     @State private var launchError: String?
     @AppStorage("flatView") private var flatView = false
+    @AppStorage("cameraView") private var cameraView = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,6 +82,13 @@ struct SettingsView: View {
             Toggle("Keep it above other windows", isOn: $onTop)
         } footer: { note("You can also drag the menu bar window by its top edge to pull it off.") }
         Section {
+            Picker("Main picture", selection: mainPicture) {
+                Text("3D model").tag(MainPicture.model)
+                Text("Simple drawing").tag(MainPicture.simple)
+                if p.hasCamera { Text("Live camera").tag(MainPicture.camera) }
+            }
+        } footer: { note(cameraNote) }
+        Section {
             Toggle("Nozzle temperature", isOn: p.$showNozzle)
             Toggle("Bed temperature", isOn: p.$showBed)
             Toggle("Chamber temperature", isOn: p.model.hasChamberSensor ? p.$showChamber : .constant(false))
@@ -90,10 +98,6 @@ struct SettingsView: View {
         Section {
             Toggle("Show print progress in menu bar", isOn: p.$menuBarProgress)
             Toggle("Show the model being printed", isOn: p.$loadModel)
-            Picker("Printer view", selection: $flatView) {
-                Text("3D").tag(false)
-                Text("Simple").tag(true)
-            }
         } footer: { note("The model is read from the printer’s storage over your local network.") }
         Section {
             LabeledContent("Version", value: WhatsNew.currentVersion ?? "Development")
@@ -101,6 +105,20 @@ struct SettingsView: View {
             Link("Bambu Light on GitHub", destination: URL(string: "https://github.com/jimbobba2773/Bambu-Labs-Light-Switch")!)
             Button("Quit Bambu Light") { NSApplication.shared.terminate(nil) }
         } footer: { note("Not affiliated with Bambu Lab.") }
+    }
+
+    private enum MainPicture { case model, simple, camera }
+
+    private var mainPicture: Binding<MainPicture> {
+        Binding(get: { cameraView && p.hasCamera ? .camera : flatView ? .simple : .model }, set: {
+            cameraView = $0 == .camera
+            if $0 != .camera { flatView = $0 == .simple }      // the camera button goes back to the drawing used before
+        })
+    }
+
+    private var cameraNote: String {
+        p.hasCamera ? "The camera works on the same network as the printer, with LAN mode liveview turned on in the printer’s settings."
+                    : "The live camera isn’t available for the \(p.model.name)."
     }
 
     private var readingsNote: String {

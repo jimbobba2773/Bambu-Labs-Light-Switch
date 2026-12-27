@@ -6,7 +6,8 @@ struct HomeView: View {
     @EnvironmentObject var p: Printer
     let active: Bool
     let open: (ContentView.Page) -> Void
-    @State private var showCamera = false
+    /// The camera takes the printer's place until it is switched back, also after a restart.
+    @AppStorage("cameraView") private var cameraView = false
     @EnvironmentObject var desktop: DesktopWindow
     @Environment(\.isDesktopWindow) private var isDesktopWindow
     @StateObject private var loader = PrintShapeLoader()
@@ -16,7 +17,7 @@ struct HomeView: View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 PrinterStage(active: active && !showCamera, loader: loader)
-                if showCamera { CameraView(height: heroHeight).transition(.opacity) }
+                if showCamera { CameraView(height: heroHeight, active: active).transition(.opacity) }
                 header
             }
             .frame(height: heroHeight)
@@ -37,10 +38,9 @@ struct HomeView: View {
             .frame(maxHeight: .infinity, alignment: .bottom)
         }
         .task(id: p.printFileJob) { if p.connected { loader.load(p.printFileJob) } }     // keep the shape through a dropped connection
-        // The popover closing resigns key; stop streaming video when nobody is looking.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in if !isDesktopWindow { showCamera = false } }
-        .onChange(of: active) { if !$0 { showCamera = false } }
     }
+
+    private var showCamera: Bool { cameraView && p.hasCamera }
 
     /// Whatever the controls below don't need.
     private var heroHeight: CGFloat {
@@ -73,13 +73,12 @@ struct HomeView: View {
 
     private var toolbar: some View {
         HStack(spacing: 0) {
-            if p.mode == "lan" && p.model.supportsCamera {
-                Button { withAnimation(.easeInOut(duration: 0.25)) { showCamera.toggle() } } label: {
+            if p.hasCamera {
+                Button { withAnimation(.easeInOut(duration: 0.25)) { cameraView.toggle() } } label: {
                     ToolbarIcon(name: showCamera ? "video.fill" : "video", active: showCamera)
                 }
-                .disabled(!p.connected && !showCamera)
-                .help(showCamera ? "Hide camera" : "Show camera")
-                .accessibilityLabel(showCamera ? "Hide camera" : "Show camera")
+                .help(showCamera ? "Show the printer drawing" : "Show the camera")
+                .accessibilityLabel(showCamera ? "Show the printer drawing" : "Show the camera")
             }
             Button { desktop.toggle() } label: { ToolbarIcon(name: desktop.isOpen ? "pin.fill" : "pin", active: desktop.isOpen) }
                 .help(desktop.isOpen ? "Close the desktop window" : "Keep on the desktop")
@@ -515,8 +514,11 @@ enum LoginItem {
 /// Live camera, filling the same space as the printer.
 struct CameraView: View {
     let height: CGFloat
+    /// False while another page covers it.
+    var active = true
     @EnvironmentObject var p: Printer
     @StateObject private var camera = CameraViewModel()
+    @State private var onScreen = false
 
     var body: some View {
         ZStack {
@@ -526,11 +528,16 @@ struct CameraView: View {
                     .frame(width: Layout.width, height: height).clipped()
                     .blur(radius: 30, opaque: true).opacity(0.55)
                 Image(nsImage: image).resizable().scaledToFit()
+                    .opacity(camera.status == .live ? 1 : 0.5)
             } else {
                 VStack(spacing: 10) {
-                    if camera.message == "Connecting to camera…" { ProgressView().controlSize(.small) }
-                    else { Image(systemName: "video.slash").font(.system(size: 24)) }
-                    Text(camera.message ?? "").font(.system(size: 12.5)).multilineTextAlignment(.center)
+                    if case .trouble(let why) = camera.status {
+                        Image(systemName: "video.slash").font(.system(size: 24))
+                        Text(why).font(.system(size: 12.5)).multilineTextAlignment(.center)
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text("Connecting to camera…").font(.system(size: 12.5))
+                    }
                 }
                 .foregroundStyle(.white.opacity(0.85)).padding(.horizontal, 40)
             }
@@ -539,9 +546,10 @@ struct CameraView: View {
         .frame(width: Layout.width, height: height)
         .overlay(alignment: .bottomLeading) {
             if camera.image != nil {
+                let live = camera.status == .live
                 HStack(spacing: 5) {
-                    Circle().fill(.red).frame(width: 6, height: 6)
-                    Text("Live").font(.system(size: 11, weight: .semibold))
+                    Circle().fill(live ? .red : .orange).frame(width: 6, height: 6)
+                    Text(live ? "Live" : "Reconnecting…").font(.system(size: 11, weight: .semibold))
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 9).padding(.vertical, 4)
@@ -551,7 +559,41 @@ struct CameraView: View {
         }
         .environment(\.colorScheme, .dark)
         .accessibilityLabel("Printer camera")
-        .onAppear { camera.start(host: p.host, accessCode: p.accessCode, serial: p.serial) }
-        .onDisappear { camera.stop() }
+        .background(WindowVisibility(visible: $onScreen))
+        // Only streams while somebody can see it.
+        .task(id: [p.mode, p.host, p.accessCode, p.serial, active && onScreen ? "on" : ""]) {
+            if active && onScreen { await camera.watch { try await p.cameraTarget() } }
+        }
     }
+}
+
+/// Reports whether the window is open and not completely covered.
+struct WindowVisibility: NSViewRepresentable {
+    @Binding var visible: Bool
+
+    final class Probe: NSView {
+        var onChange: ((Bool) -> Void)?
+        private var observer: NSObjectProtocol?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = window.map { w in
+                NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: w, queue: .main) { [weak self] _ in self?.report() }
+            }
+            report()
+        }
+        private func report() {
+            let v = window?.occlusionState.contains(.visible) == true
+            DispatchQueue.main.async { [weak self] in self?.onChange?(v) }
+        }
+        deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let v = Probe()
+        v.onChange = { [$visible] in $visible.wrappedValue = $0 }
+        return v
+    }
+    func updateNSView(_ v: Probe, context: Context) {}
 }

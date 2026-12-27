@@ -4,6 +4,15 @@ All notable changes to Bambu Light are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-27
+
+### Added
+- Live camera as the main picture, in place of the 3D printer: choose it with the camera button or under Settings → General → Main picture. The choice is remembered.
+- The camera also works when signed in to Bambu Cloud, as long as the Mac is on the same network as the printer.
+
+### Changed
+- The camera reconnects by itself when the stream drops or freezes, and shows when the picture isn't live. It only streams while the window can be seen.
+
 ## [2.1.0] - 2026-12-27
 
 ### Added
@@ -72,7 +81,8 @@ First release.
 - An expired cloud session sends you back to sign-in.
 - The light switch confirms its state with the printer and corrects itself if the printer doesn't respond.
 
-[Unreleased]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/jimbobba2773/Bambu-Labs-Light-Switch/compare/v1.0.0...v1.1.0

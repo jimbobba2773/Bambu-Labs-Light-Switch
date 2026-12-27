@@ -14,6 +14,8 @@ enum LoginResult {
 struct CloudDevice: Identifiable, Hashable {
     let id: String   // serial number
     let name: String
+    /// What the printer itself asks for over the local network. Kept in memory only.
+    var accessCode: String?
 }
 
 enum CloudRegion: String, CaseIterable, Identifiable {
@@ -110,7 +112,7 @@ struct CloudAPI {
         guard let list = json["devices"] as? [[String: Any]] else { throw fail(json, "Couldn't load your printers.") }
         return list.compactMap { d in
             guard let id = d["dev_id"] as? String else { return nil }
-            return CloudDevice(id: id, name: (d["name"] as? String) ?? id)
+            return CloudDevice(id: id, name: (d["name"] as? String) ?? id, accessCode: (d["dev_access_code"] as? String).flatMap { $0.isEmpty ? nil : $0 })
         }
     }
 }

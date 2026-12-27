@@ -12,10 +12,10 @@ A small macOS menu bar app for turning your Bambu Lab printer's light on and off
 - Optional print percentage in the menu bar
 - Right-click the menu bar icon to switch the light
 - Optional desktop window that you can move, keep on top and close
-- 3D or simple flat view of the printer
+- 3D view, simple drawing or live camera as the main picture
 - Notification when a print finishes or fails
 - Optional daily on/off schedule for the light
-- Live camera view on P1S, P1P, A1 and A1 mini over LAN (turn on LAN mode liveview on the printer)
+- Live camera view on P1S, P1P, A1 and A1 mini, on the same network as the printer (turn on LAN mode liveview on the printer)
 - Works over your local network (LAN mode) or through Bambu Cloud
 - Finds printers on your network automatically
 
